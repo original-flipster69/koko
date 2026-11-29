@@ -34,12 +34,13 @@ const (
 )
 
 type Flags struct {
-	Provider string
-	Model    string
-	LlmURL   string
-	Sandbox  string
-	Version  string
-	LogLevel string
+	Provider   string
+	Model      string
+	LlmURL     string
+	Sandbox    string
+	Version    string
+	LogLevel   string
+	OutputMode string
 }
 
 func Run(opts Flags) error {
@@ -147,6 +148,7 @@ func Run(opts Flags) error {
 		ExecCPUSeconds:   cpuSec,
 		ExecMemoryMB:     memMB,
 		ExecMaxFileMB:    fileMB,
+		OutputMode:       outputModeOf(cfg.Style.OutputMode),
 	})
 
 	apply := func(next config.Config) (applied, restart []string) {
@@ -209,6 +211,19 @@ func Run(opts Flags) error {
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
+}
+
+func outputModeOf(m config.OutputMode) pushpuppet.OutputMode {
+	switch m {
+	case config.OutputFull:
+		return pushpuppet.OutputFull
+	case config.OutputMinimal:
+		return pushpuppet.OutputMinimal
+	case config.OutputQuiet:
+		return pushpuppet.OutputQuiet
+	default:
+		return pushpuppet.OutputInfo
+	}
 }
 
 func applyConfig(cur *config.Config, next config.Config, a *pushpuppet.PushPuppet) (applied, restart []string) {
@@ -282,6 +297,11 @@ func applyConfig(cur *config.Config, next config.Config, a *pushpuppet.PushPuppe
 			applied = append(applied, "color scheme")
 		}
 	}
+	if d.OutputMode {
+		a.SetOutputMode(outputModeOf(next.Style.OutputMode))
+		cur.Style.OutputMode = next.Style.OutputMode
+		applied = append(applied, "output mode")
+	}
 
 	return applied, append(restart, d.RestartLabels()...)
 }
@@ -328,6 +348,9 @@ func loadConfig(path string, opts Flags) (*config.Config, error) {
 	}
 	cfg.ApplyFlags(opts.Provider, opts.Model, opts.LlmURL, opts.Sandbox)
 	cfg.ApplyEnv()
+	if opts.OutputMode != "" {
+		cfg.Style.OutputMode = config.OutputMode(opts.OutputMode)
+	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}

@@ -34,6 +34,25 @@ const (
 	Custom    IgnoreMode = "custom"
 )
 
+// OutputMode controls how chatty the CLI is.
+type OutputMode string
+
+const (
+	OutputFull    OutputMode = "full"    // everything: tool verbs, args, results, diffs, exec output
+	OutputInfo    OutputMode = "info"    // default: results and errors, but quiet tools stay quiet
+	OutputMinimal OutputMode = "minimal" // only the assistant's replies, errors, and warnings
+	OutputQuiet   OutputMode = "quiet"   // only errors
+)
+
+func (m OutputMode) Validate() error {
+	switch m {
+	case "", OutputFull, OutputInfo, OutputMinimal, OutputQuiet:
+		return nil
+	default:
+		return fmt.Errorf("unknown style.output_mode: %q (must be full, info, minimal, or quiet)", m)
+	}
+}
+
 type LlmConfig struct {
 	Provider         Provider `toml:"provider"`
 	Model            string   `toml:"model"`
@@ -68,6 +87,7 @@ type IgnoreConfig struct {
 type StyleConfig struct {
 	ThinkingVerbs []string       `toml:"thinking_verbs"`
 	ColorScheme   map[string]int `toml:"color_scheme"`
+	OutputMode    OutputMode     `toml:"output_mode"`
 }
 
 type Config struct {
@@ -109,6 +129,7 @@ func defaultConf() *Config {
 			ThinkingVerbs: []string{
 				"banana munching", "marinating", "concocting", "brewing",
 			},
+			OutputMode: OutputInfo,
 		},
 	}
 }
@@ -174,6 +195,10 @@ func (c *Config) ApplyProjectConfig(sandboxRoot string) ([]string, error) {
 		c.Style.ColorScheme = proj.Style.ColorScheme
 		applied = append(applied, "style.color_scheme")
 	}
+	if md.IsDefined("style", "output_mode") {
+		c.Style.OutputMode = proj.Style.OutputMode
+		applied = append(applied, "style.output_mode")
+	}
 	return applied, nil
 }
 
@@ -207,6 +232,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.Ignore.Validate(); err != nil {
+		return err
+	}
+	if err := c.Style.OutputMode.Validate(); err != nil {
 		return err
 	}
 	return nil
@@ -346,8 +374,8 @@ func Path(kokoDir string) string {
 }
 
 type Diff struct {
-	Provider, Model, Verbs, MaxTokens, ScrubPII, ExecLimits, CmdPolicy, Ignore, ColorScheme bool
-	sandboxRoot, sandboxDirs, denyFiles, maxFileSize, SuppressPrivacyWarning                bool
+	Provider, Model, Verbs, MaxTokens, ScrubPII, ExecLimits, CmdPolicy, Ignore, ColorScheme, OutputMode bool
+	sandboxRoot, sandboxDirs, denyFiles, maxFileSize, SuppressPrivacyWarning                           bool
 }
 
 // FIXME at some point clearly show old vs new value instead just 'changed'
@@ -365,6 +393,7 @@ func (c *Config) Diff(next *Config) Diff {
 		CmdPolicy:              !equalStrings(next.Sandbox.Exec.Allow, c.Sandbox.Exec.Allow) || !equalStrings(next.Sandbox.Exec.Deny, c.Sandbox.Exec.Deny),
 		Ignore:                 next.Ignore.Mode != c.Ignore.Mode || !equalStrings(next.Ignore.Files, c.Ignore.Files),
 		ColorScheme:            !equalIntMap(next.Style.ColorScheme, c.Style.ColorScheme),
+		OutputMode:             next.Style.OutputMode != c.Style.OutputMode,
 		sandboxRoot:            next.Sandbox.Root != c.Sandbox.Root,
 		sandboxDirs:            !equalStrings(next.Sandbox.AdditionalDirs, c.Sandbox.AdditionalDirs),
 		denyFiles:              !equalStrings(next.Sandbox.DenyFiles, c.Sandbox.DenyFiles),

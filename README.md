@@ -233,6 +233,7 @@ koko [flags]
 | `-model` | Model name | `mistral-medium-3-5` |
 | `-llm-url` | API URL (for local or custom endpoints) | Provider default |
 | `-sandbox` | Sandbox root directory | Current working directory |
+| `-output` | CLI output mode: `full`, `info`, `minimal`, `quiet` | `info` |
 | `-verbose`, `-v` | Enable verbose (debug) logging | `info` |
 | `-config` | Config file path | `~/.koko/config.toml` |
 
@@ -267,6 +268,8 @@ files = []
 
 [style]
 thinking_verbs = ["thinking", "pondering", "scheming"]
+# How chatty the CLI is: full | info (default) | minimal | quiet
+output_mode = "info"
 
 # Optional color overrides, keyed by semantic role (not pigment). Each value is
 # an ANSI 256-color code (0-255); any role omitted keeps koko's default.

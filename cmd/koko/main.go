@@ -24,6 +24,7 @@ func main() {
 	model := flag.String("model", "", "Model name to use")
 	llmUrl := flag.String("llm-url", "", "URL for LLM API (useful for local LLMs)")
 	sandbox := flag.String("sandbox", "", "Sandbox root directory (defaults to cwd)")
+	outputMode := flag.String("output", "", "CLI output mode: full, info (default), minimal, or quiet")
 	showVersion := flag.Bool("version", false, "Print version and exit")
 	verbose := flag.Bool("verbose", false, "Enable verbose (debug) logging")
 	flag.BoolVar(verbose, "v", false, "Enable verbose (debug) logging")
@@ -40,12 +41,13 @@ func main() {
 	}
 
 	if err := cli.Run(cli.Flags{
-		Provider: *provider,
-		Model:    *model,
-		LlmURL:   *llmUrl,
-		Sandbox:  *sandbox,
-		Version:  version,
-		LogLevel: logLevel,
+		Provider:   *provider,
+		Model:      *model,
+		LlmURL:     *llmUrl,
+		Sandbox:    *sandbox,
+		Version:    version,
+		LogLevel:   logLevel,
+		OutputMode: *outputMode,
 	}); err != nil {
 		fmt.Fprintln(os.Stderr, ui.DefaultScheme().Error(err.Error()))
 		os.Exit(1)

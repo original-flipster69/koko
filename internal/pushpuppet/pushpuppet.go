@@ -34,6 +34,20 @@ type confirmFunc func(action string) bool
 
 type OutboundFilter func([]provider.Msg) []provider.Msg
 
+// OutputMode controls how chatty the CLI output is. OutputInfo is the zero
+// value so an unset Options.OutputMode means the default.
+type OutputMode int
+
+const (
+	OutputQuiet   OutputMode = -3 // only errors
+	OutputMinimal OutputMode = -2 // only assistant replies, errors, warnings
+	OutputInfo    OutputMode = 0  // default: results and errors; quiet tools stay quiet
+	OutputFull    OutputMode = 1  // everything: tool verbs, args, results, diffs, exec output
+)
+
+func (m OutputMode) showToolHeader() bool { return m >= OutputFull }
+func (m OutputMode) showToolResult() bool { return m >= OutputInfo }
+
 type PushPuppet struct {
 	provider         provider.Provider
 	counter          provider.TokenCounter
@@ -55,6 +69,7 @@ type PushPuppet struct {
 	execMemoryMB     int
 	execMaxFileMB    int
 	suppressSpinner  bool
+	outputMode       OutputMode
 
 	mu              sync.Mutex
 	history         []provider.Msg
@@ -188,6 +203,18 @@ func (p *PushPuppet) SetOutboundFilters(f []OutboundFilter) {
 	p.outboundFilters = f
 }
 
+func (p *PushPuppet) SetOutputMode(m OutputMode) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.outputMode = m
+}
+
+func (p *PushPuppet) OutputMode() OutputMode {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.outputMode
+}
+
 func (p *PushPuppet) SetExecLimits(cpuSec, memMB, fileMB int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -245,6 +272,7 @@ type Options struct {
 	ExecCPUSeconds   int
 	ExecMemoryMB     int
 	ExecMaxFileMB    int
+	OutputMode       OutputMode
 }
 
 func New(p provider.Provider, sb *sandbox.Sandbox, out io.Writer, confirm confirmFunc, opts Options) *PushPuppet {
@@ -267,6 +295,7 @@ func New(p provider.Provider, sb *sandbox.Sandbox, out io.Writer, confirm confir
 		execCPUSecs:      opts.ExecCPUSeconds,
 		execMemoryMB:     opts.ExecMemoryMB,
 		execMaxFileMB:    opts.ExecMaxFileMB,
+		outputMode:       opts.OutputMode,
 		pendingInput:     make(chan string, 10),
 	}
 	if c, ok := p.(provider.TokenCounter); ok {
@@ -519,6 +548,7 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 		for _, pr := range parallelResults {
 			tc := pr.tc
 			result := pr.result
+			quiet := toolQuiet(tc.Name) && p.outputMode < OutputFull
 			isError := strings.HasPrefix(result, "error:")
 			if toolAutoVerify(tc.Name) && !isError {
 				edited = true
@@ -526,11 +556,11 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 			if strings.HasPrefix(result, "unknown tool:") {
 				isError = true
 			}
-			if quiet := toolQuiet(tc.Name); quiet && isError {
+			if (!quiet || isError) && p.outputMode.showToolHeader() {
 				fmt.Fprintf(p.output, "\n%s%s%s\n", p.scheme.Primary, toolVerb(tc.Name), ui.Reset)
 				fmt.Fprintf(p.output, "%s╰──── %v%s\n\n", ui.Dim, tc.ArgsFormat(), ui.Reset)
 			}
-			if !toolQuiet(tc.Name) || isError {
+			if (!quiet || isError) && (p.outputMode.showToolResult() || isError) {
 				fmt.Fprintln(p.output, p.formatToolResult(tc.Name, result))
 				if isError {
 					fmt.Fprintln(p.output)
@@ -547,8 +577,8 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 		for _, tc := range sequentialTools {
 			slog.Info("executing tool", "tool", tc.Name)
 			p.toolCallCount++
-			quiet := toolQuiet(tc.Name)
-			if !quiet {
+			quiet := toolQuiet(tc.Name) && p.outputMode < OutputFull
+			if !quiet && p.outputMode.showToolHeader() {
 				fmt.Fprintf(p.output, "\n%s%s%s\n", p.scheme.Primary, toolVerb(tc.Name), ui.Reset)
 				fmt.Fprintf(p.output, "%s╰──── %v%s\n\n", ui.Dim, tc.ArgsFormat(), ui.Reset)
 			}
@@ -560,11 +590,11 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 			if strings.HasPrefix(result, "unknown tool:") {
 				quiet = true
 			}
-			if quiet && isError {
+			if quiet && isError && p.outputMode.showToolHeader() {
 				fmt.Fprintf(p.output, "\n%s%s%s\n", p.scheme.Primary, toolVerb(tc.Name), ui.Reset)
 				fmt.Fprintf(p.output, "%s╰──── %v%s\n\n", ui.Dim, tc.ArgsFormat(), ui.Reset)
 			}
-			if !quiet || isError {
+			if (!quiet || isError) && (p.outputMode.showToolResult() || isError) {
 				fmt.Fprintln(p.output, p.formatToolResult(tc.Name, result))
 				if isError {
 					fmt.Fprintln(p.output)
@@ -807,7 +837,7 @@ func (p *PushPuppet) writeFile(ctx context.Context, tc provider.ToolCall) string
 		return fmt.Sprintf("error: %v", err)
 	}
 	d := diff.Unified(oldContent, tc.Args["content"], rawPath)
-	if d != "" {
+	if d != "" && p.outputMode >= OutputFull {
 		fmt.Fprint(p.output, p.scheme.ColorDiff(d))
 	}
 	return fmt.Sprintf("wrote %s", rawPath)
@@ -834,7 +864,7 @@ func (p *PushPuppet) replaceInFile(ctx context.Context, tc provider.ToolCall) st
 		return fmt.Sprintf("error: %v", err)
 	}
 	d := diff.Unified(oldContent, newContent, rawPath)
-	if d != "" {
+	if d != "" && p.outputMode >= OutputFull {
 		fmt.Fprint(p.output, p.scheme.ColorDiff(d))
 	}
 	return fmt.Sprintf("updated %s", rawPath)
@@ -942,8 +972,13 @@ func (p *PushPuppet) execCmd(ctx context.Context, tc provider.ToolCall) string {
 	cmd := p.sandbox.WrapExec(sandbox.NewExecContext(cmdCtx), wrapped)
 	cmd.Dir = p.sandbox.Root()
 	captured := &boundedBuffer{max: execMaxCapture}
-	cmd.Stdout = io.MultiWriter(captured, p.output)
-	cmd.Stderr = io.MultiWriter(captured, p.output)
+	if p.outputMode >= OutputFull {
+		cmd.Stdout = io.MultiWriter(captured, p.output)
+		cmd.Stderr = io.MultiWriter(captured, p.output)
+	} else {
+		cmd.Stdout = captured
+		cmd.Stderr = captured
+	}
 	err := cmd.Run()
 	output := strings.TrimRight(captured.String(), "\n")
 	if err != nil {

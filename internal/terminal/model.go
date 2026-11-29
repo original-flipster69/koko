@@ -124,6 +124,7 @@ type model struct {
 	statusFade      float64
 	statusFadingOut bool
 	inputRows       int
+	showChrome      bool
 }
 
 type CmdHandler func(input string, a *pushpuppet.PushPuppet) (handled bool, prompt string, output string)
@@ -161,6 +162,7 @@ func newModel(a *pushpuppet.PushPuppet, ctx context.Context, cancel context.Canc
 		modelName:    a.Model(),
 		statusLabel:  fmt.Sprintf("effort: %s", a.Effort().String()),
 		statusFade:   1.0,
+		showChrome:   a.OutputMode() >= pushpuppet.OutputInfo,
 	}
 	return m
 }
@@ -298,17 +300,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			runCtx, runCancel := context.WithCancel(m.ctx)
 			m.runCancel = runCancel
 			runInput := input
-			return m, tea.Batch(
-				func() tea.Msg {
-					err := m.pushPuppet.Run(runCtx, runInput)
-					runCancel()
-					return pushPuppetDoneMsg{err: err}
-				},
-				spinnerTickCmd(0),
-			)
+			cmds := []tea.Cmd{func() tea.Msg {
+				err := m.pushPuppet.Run(runCtx, runInput)
+				runCancel()
+				return pushPuppetDoneMsg{err: err}
+			}}
+			if m.showChrome {
+				cmds = append(cmds, spinnerTickCmd(0))
+			}
+			return m, tea.Batch(cmds...)
 		}
 	case spinnerTickMsg:
-		if m.pushPuppetBusy {
+		if m.pushPuppetBusy && m.showChrome {
 			m.spinnerTick++
 			cmds = append(cmds, spinnerTickCmd(m.spinnerTick))
 		}
@@ -362,7 +365,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.pushPuppetBusy = false
 		if msg.err != nil {
 			m.appendOutput("\n" + m.scheme.Error(msg.err.Error()) + "\n")
-		} else {
+		} else if m.showChrome {
 			m.appendOutput(m.scheme.TokenStats(m.pushPuppet.TotalInput, m.pushPuppet.TotalOutput) + "\n")
 		}
 		_ = m.pushPuppet.SaveSession(m.kokoDir)
@@ -520,7 +523,7 @@ func (m model) View() string {
 	}
 
 	var statusLine string
-	if m.pushPuppetBusy {
+	if m.pushPuppetBusy && m.showChrome {
 		statusLine = fmt.Sprintf("  %s", m.spinnerView())
 	}
 

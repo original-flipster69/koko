@@ -89,6 +89,14 @@ files = []
 # Verbs cycled through the spinner while the pushpuppet is working.
 thinking_verbs = ["banana munching", "marinating", "concocting", "brewing"]
 
+# How chatty the CLI is. One of:
+#   full    - everything: tool headers with args, results, diffs, live exec output
+#   info    - results and errors; quiet tools (read/search) stay quiet (default)
+#   minimal - only the assistant's replies, errors, and warnings (no spinner/token stats)
+#   quiet   - errors only
+# Can also be set per invocation with the -output flag.
+output_mode = "info"
+
 # 256-color palette overrides (0-255). Uncomment any role to recolor it.
 # Defaults shown.
 [style.color_scheme]
