@@ -137,11 +137,9 @@ func (s *Store) Delete(name string) error {
 	return s.rebuildIndex()
 }
 
-func (s *Store) rebuildIndex() error {
-	list, err := s.List()
-	if err != nil {
-		return err
-	}
+// renderIndex formats the memories list as the markdown index used both for
+// the on-disk MEMORIES.md and for injection into the system prompt.
+func renderIndex(list []Memory) string {
 	var b strings.Builder
 	for _, m := range list {
 		desc := m.Description
@@ -151,15 +149,28 @@ func (s *Store) rebuildIndex() error {
 		rel := filepath.Base(m.Path)
 		b.WriteString(fmt.Sprintf("- [%s](%s) — %s\n", m.Name, rel, desc))
 	}
-	return os.WriteFile(filepath.Join(s.dir, indexFile), []byte(b.String()), 0640)
+	return strings.TrimSpace(b.String())
 }
 
-func (s *Store) Index() string {
-	data, err := os.ReadFile(filepath.Join(s.dir, indexFile))
+func (s *Store) rebuildIndex() error {
+	list, err := s.List()
 	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(s.dir, indexFile), []byte(renderIndex(list)+"\n"), 0640)
+}
+
+// Index derives the memories index from the store's current entries instead of
+// reading MEMORIES.md, so hand-edited or copied memory files are reflected
+// immediately and a missing or stale index file can never hide memories from
+// the prompt.
+func (s *Store) Index() string {
+	list, err := s.List()
+	if err != nil {
+		slog.Warn("memories: cannot build index", "dir", s.dir, "err", err)
 		return ""
 	}
-	return strings.TrimSpace(string(data))
+	return renderIndex(list)
 }
 
 func parse(raw string) Memory {
