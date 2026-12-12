@@ -142,25 +142,23 @@ func Path(kokoDir string) string {
 	return filepath.Join(kokoDir, ConfFile)
 }
 
-// languageFiles maps project marker files to their language, checked in order.
 var languageFiles = []struct {
 	file     string
 	language string
 }{
 	{"pom.xml", "java-maven"},       // Java Maven
 	{"build.gradle", "java-gradle"}, // Java Gradle / Kotlin / Groovy
-	{"package.json", "nodejs"},    // Node.js
-	{"requirements.txt", "python"}, // Python
-	{"pyproject.toml", "python"},   // Python
-	{"Cargo.toml", "rust"},         // Rust
-	{"go.mod", "go"},               // Go
-	{"Gemfile", "ruby"},            // Ruby
-	{"composer.json", "php"},       // PHP
-	{"Makefile", "c-cpp"},          // C/C++
-	{".csproj", "csharp"},          // C#
+	{"package.json", "nodejs"},      // Node.js
+	{"requirements.txt", "python"},  // Python
+	{"pyproject.toml", "python"},    // Python
+	{"Cargo.toml", "rust"},          // Rust
+	{"go.mod", "go"},                // Go
+	{"Gemfile", "ruby"},             // Ruby
+	{"composer.json", "php"},        // PHP
+	{"Makefile", "c-cpp"},           // C/C++
+	{".csproj", "csharp"},           // C#
 }
 
-// DetectLanguage identifies the primary language/framework of a project
 func DetectLanguage(projectRoot string) string {
 	for _, lf := range languageFiles {
 		path := filepath.Join(projectRoot, lf.file)
