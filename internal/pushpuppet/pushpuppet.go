@@ -369,15 +369,26 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 	}
 
 	rounds := 0
+	roundLimit := maxToolRounds
 	finishedNaturally := false
-	for range maxToolRounds {
-		rounds++
+	for {
 		if p.maxSessionTokens > 0 && (p.TotalInput+p.TotalOutput) >= p.maxSessionTokens {
 			return fmt.Errorf("session token budget exhausted (%d/%d) — start a new session or raise max_session_tokens", p.TotalInput+p.TotalOutput, p.maxSessionTokens)
 		}
 		if p.toolCallCount >= maxSessionToolCalls {
 			return fmt.Errorf("session tool-call ceiling reached (%d) — start a new session", maxSessionToolCalls)
 		}
+		if rounds >= roundLimit {
+			// Soft cap: offer continuation through the same confirm dialog
+			// used for exec_command approval instead of a hard cut. Declining
+			// (or no confirm wired up) stops here; the user can send another
+			// message to start fresh rounds.
+			if p.confirm == nil || !p.confirm(fmt.Sprintf("reached %d tool rounds — continue for %d more", roundLimit, maxToolRounds)) {
+				break
+			}
+			roundLimit += maxToolRounds
+		}
+		rounds++
 		var spinner *ui.Spinner
 		if !p.suppressSpinner {
 			spinner = ui.NewLabeledSpinner(p.ThinkingVerb(), p.scheme)
@@ -592,7 +603,7 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 			}			}
 		}
 	if !finishedNaturally {
-		fmt.Fprintf(p.output, "\n%s\n", p.scheme.Info("limit", fmt.Sprintf("reached %d tool rounds — send another message to continue", maxToolRounds)))
+		fmt.Fprintf(p.output, "\n%s\n", p.scheme.Info("limit", fmt.Sprintf("stopped at %d tool rounds — send another message to continue", rounds)))
 	}
 
 	p.mu.Unlock()
