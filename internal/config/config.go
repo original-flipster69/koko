@@ -142,56 +142,33 @@ func Path(kokoDir string) string {
 	return filepath.Join(kokoDir, ConfFile)
 }
 
+// languageFiles maps project marker files to their language, checked in order.
+var languageFiles = []struct {
+	file     string
+	language string
+}{
+	{"pom.xml", "java-maven"},       // Java Maven
+	{"build.gradle", "java-gradle"}, // Java Gradle / Kotlin / Groovy
+	{"package.json", "nodejs"},    // Node.js
+	{"requirements.txt", "python"}, // Python
+	{"pyproject.toml", "python"},   // Python
+	{"Cargo.toml", "rust"},         // Rust
+	{"go.mod", "go"},               // Go
+	{"Gemfile", "ruby"},            // Ruby
+	{"composer.json", "php"},       // PHP
+	{"Makefile", "c-cpp"},          // C/C++
+	{".csproj", "csharp"},          // C#
+}
+
 // DetectLanguage identifies the primary language/framework of a project
 func DetectLanguage(projectRoot string) string {
-	// Check for common language indicators
-	files := []string{
-		"pom.xml",          // Java Maven
-		"build.gradle",     // Java Gradle / Kotlin / Groovy
-		"package.json",     // Node.js
-		"requirements.txt", // Python
-		"pyproject.toml",   // Python
-		"Cargo.toml",       // Rust
-		"go.mod",           // Go
-		"Gemfile",          // Ruby
-		"composer.json",    // PHP
-		"Makefile",         // C/C++
-		".csproj",          // C#
-	}
-
-	for _, file := range files {
-		path := filepath.Join(projectRoot, file)
+	for _, lf := range languageFiles {
+		path := filepath.Join(projectRoot, lf.file)
 		if _, err := os.Stat(path); err == nil {
-			return languageFromFile(file)
+			return lf.language
 		}
 	}
 
-	return ""
-}
-
-func languageFromFile(filename string) string {
-	switch filename {
-	case "pom.xml":
-		return "java-maven"
-	case "build.gradle":
-		return "java-gradle"
-	case "package.json":
-		return "nodejs"
-	case "requirements.txt", "pyproject.toml":
-		return "python"
-	case "Cargo.toml":
-		return "rust"
-	case "go.mod":
-		return "go"
-	case "Gemfile":
-		return "ruby"
-	case "composer.json":
-		return "php"
-	case "Makefile":
-		return "c-cpp"
-	case ".csproj":
-		return "csharp"
-	}
 	return ""
 }
 

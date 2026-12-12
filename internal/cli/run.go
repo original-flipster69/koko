@@ -350,7 +350,6 @@ func confirmElevated(r io.Reader, w io.Writer) bool {
 }
 
 func loadVerifier(projectRoot, kokoRoot string, cfg *config.Config) pushpuppet.Verifier {
-	// First, try to load project-specific pipeline
 	pipelinePath := filepath.Join(projectRoot, config.ProjectConfigDir, "pipeline.toml")
 	pipeline, err := verify.Load(pipelinePath)
 	pipelineSource := filepath.Join(config.ProjectConfigDir, "pipeline.toml")
@@ -358,7 +357,6 @@ func loadVerifier(projectRoot, kokoRoot string, cfg *config.Config) pushpuppet.V
 		if !os.IsNotExist(err) {
 			fmt.Fprintf(os.Stderr, "warning: ignoring %s: %v\n", pipelinePath, err)
 		}
-		// If project pipeline doesn't exist, try language-specific default
 		language := config.DetectLanguage(projectRoot)
 		pipeline, err = loadLanguagePipeline(projectRoot, cfg, kokoRoot)
 		pipelineSource = fmt.Sprintf("language default (%s) from ~/.koko/pipelines/%s.toml", language, language)
@@ -395,19 +393,8 @@ func loadLanguagePipeline(projectRoot string, cfg *config.Config, kokoRoot strin
 		return verify.Pipeline{}, os.ErrNotExist
 	}
 
-	// Look for a pipeline file named after the language in the pipelines directory
 	pipelineDir := filepath.Join(kokoRoot, "pipelines")
 	pipelinePath := filepath.Join(pipelineDir, language+".toml")
-
-	// If the file doesn't exist, try without hyphens (e.g., java-maven -> javamaven)
-	if _, err := os.Stat(pipelinePath); os.IsNotExist(err) {
-		// Try alternative naming: replace hyphens with underscores
-		altLanguage := strings.ReplaceAll(language, "-", "_")
-		altPath := filepath.Join(pipelineDir, altLanguage+".toml")
-		if _, err := os.Stat(altPath); err == nil {
-			pipelinePath = altPath
-		}
-	}
 
 	return verify.Load(pipelinePath)
 }
