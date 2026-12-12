@@ -114,9 +114,10 @@ func Run(opts Flags) error {
 		if projectCtx != "" {
 			projectCtx += "\n\n"
 		}
-		projectCtx += "Stored memories (use list_memories to read bodies, save_memory/delete_memory to modify):\n" + idx		}
+		projectCtx += "Stored memories (use list_memories to read bodies, save_memory/delete_memory to modify):\n" + idx
+	}
 
-		verifier := loadVerifier(sb.Root(), kokoRoot, cfg)
+	verifier := loadVerifier(sb.Root(), kokoRoot, cfg)
 
 	var outFilters []pushpuppet.OutboundFilter
 	if cfg.Sandbox.ScrubPII {
@@ -397,7 +398,7 @@ func loadLanguagePipeline(projectRoot string, cfg *config.Config, kokoRoot strin
 	// Look for a pipeline file named after the language in the pipelines directory
 	pipelineDir := filepath.Join(kokoRoot, "pipelines")
 	pipelinePath := filepath.Join(pipelineDir, language+".toml")
-	
+
 	// If the file doesn't exist, try without hyphens (e.g., java-maven -> javamaven)
 	if _, err := os.Stat(pipelinePath); os.IsNotExist(err) {
 		// Try alternative naming: replace hyphens with underscores

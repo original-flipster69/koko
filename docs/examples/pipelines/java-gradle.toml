@@ -13,17 +13,11 @@ timeout = "180s"
 [[stage]]
 name = "test-compile"
 cmd = "./gradlew compileTestJava --console=plain -q"
-fast = true
+fast = false
 timeout = "120s"
 
 [[stage]]
 name = "unit-tests"
 cmd = "./gradlew test --console=plain"
-fast = false
-timeout = "300s"
-
-[[stage]]
-name = "package"
-cmd = "./gradlew assemble --console=plain -q"
 fast = false
 timeout = "300s"

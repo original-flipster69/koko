@@ -589,8 +589,9 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 					Role:    provider.User,
 					Content: "[automated verification — you did not request this and cannot skip it; react to the result]\n" + obs,
 				})
-			}			}
+			}
 		}
+	}
 	if !finishedNaturally {
 		fmt.Fprintf(p.output, "\n%s\n", p.scheme.Info("limit", fmt.Sprintf("reached %d tool rounds — send another message to continue", maxToolRounds)))
 	}

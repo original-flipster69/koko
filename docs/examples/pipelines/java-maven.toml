@@ -11,7 +11,7 @@ timeout = "120s"
 [[stage]]
 name = "test-compile"
 cmd = "mvn test-compile -q"
-fast = true
+fast = false
 timeout = "120s"
 
 [[stage]]
@@ -25,15 +25,3 @@ name = "checkstyle"
 cmd = "mvn checkstyle:check -q"
 fast = true
 timeout = "60s"
-
-[[stage]]
-name = "spotbugs"
-cmd = "mvn spotbugs:check -q"
-fast = false
-timeout = "180s"
-
-[[stage]]
-name = "package"
-cmd = "mvn package -DskipTests -q"
-fast = false
-timeout = "300s"

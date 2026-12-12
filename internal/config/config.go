@@ -71,10 +71,10 @@ type StyleConfig struct {
 }
 
 type Config struct {
-	Llm      LlmConfig      `toml:"llm"`
-	Sandbox  SandboxConfig  `toml:"sandbox"`
-	Ignore   IgnoreConfig   `toml:"ignore"`
-	Style    StyleConfig    `toml:"style"`
+	Llm     LlmConfig     `toml:"llm"`
+	Sandbox SandboxConfig `toml:"sandbox"`
+	Ignore  IgnoreConfig  `toml:"ignore"`
+	Style   StyleConfig   `toml:"style"`
 }
 
 func defaultConf() *Config {
@@ -104,12 +104,12 @@ func defaultConf() *Config {
 		},
 		Ignore: IgnoreConfig{
 			Mode: Gitignore,
-		},			Style: StyleConfig{
-				ThinkingVerbs: []string{
-					"banana munching", "marinating", "concocting", "brewing",
-				},
+		}, Style: StyleConfig{
+			ThinkingVerbs: []string{
+				"banana munching", "marinating", "concocting", "brewing",
 			},
-		}
+		},
+	}
 }
 
 func Load(path string) (*Config, error) {
@@ -146,12 +146,12 @@ func Path(kokoDir string) string {
 func DetectLanguage(projectRoot string) string {
 	// Check for common language indicators
 	files := []string{
-		"pom.xml",           // Java Maven
-		"build.gradle",      // Java Gradle / Kotlin / Groovy
-		"package.json",      // Node.js
-		"requirements.txt",  // Python
-		"pyproject.toml",    // Python
-		"Cargo.toml",        // Rust
+		"pom.xml",          // Java Maven
+		"build.gradle",     // Java Gradle / Kotlin / Groovy
+		"package.json",     // Node.js
+		"requirements.txt", // Python
+		"pyproject.toml",   // Python
+		"Cargo.toml",       // Rust
 		"go.mod",           // Go
 		"Gemfile",          // Ruby
 		"composer.json",    // PHP
