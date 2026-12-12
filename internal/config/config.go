@@ -104,8 +104,7 @@ func defaultConf() *Config {
 		},
 		Ignore: IgnoreConfig{
 			Mode: Gitignore,
-		},
-		Style: StyleConfig{
+		}, Style: StyleConfig{
 			ThinkingVerbs: []string{
 				"banana munching", "marinating", "concocting", "brewing",
 			},
@@ -137,6 +136,38 @@ const (
 
 func ProjectConfigPath(sandboxRoot string) string {
 	return filepath.Join(sandboxRoot, ProjectConfigDir, ConfFile)
+}
+
+func Path(kokoDir string) string {
+	return filepath.Join(kokoDir, ConfFile)
+}
+
+var languageFiles = []struct {
+	file     string
+	language string
+}{
+	{"pom.xml", "java-maven"},       // Java Maven
+	{"build.gradle", "java-gradle"}, // Java Gradle / Kotlin / Groovy
+	{"package.json", "nodejs"},      // Node.js
+	{"requirements.txt", "python"},  // Python
+	{"pyproject.toml", "python"},    // Python
+	{"Cargo.toml", "rust"},          // Rust
+	{"go.mod", "go"},                // Go
+	{"Gemfile", "ruby"},             // Ruby
+	{"composer.json", "php"},        // PHP
+	{"Makefile", "c-cpp"},           // C/C++
+	{".csproj", "csharp"},           // C#
+}
+
+func DetectLanguage(projectRoot string) string {
+	for _, lf := range languageFiles {
+		path := filepath.Join(projectRoot, lf.file)
+		if _, err := os.Stat(path); err == nil {
+			return lf.language
+		}
+	}
+
+	return ""
 }
 
 func (c *Config) ApplyProjectConfig(sandboxRoot string) ([]string, error) {
@@ -339,10 +370,6 @@ func apiKeyEnvName(p Provider) string {
 		return "MISTRAL_API_KEY"
 	}
 	return ""
-}
-
-func Path(kokoDir string) string {
-	return filepath.Join(kokoDir, ConfFile)
 }
 
 type Diff struct {

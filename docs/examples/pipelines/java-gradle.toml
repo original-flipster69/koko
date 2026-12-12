@@ -1,0 +1,23 @@
+# Java Gradle verification pipeline
+# This can be used as a default pipeline for Java Gradle projects
+# Save this in ~/.koko/pipelines/java-gradle.toml and reference it in config.toml
+#
+# Uses the Gradle wrapper so no global Gradle install is required.
+
+[[stage]]
+name = "compile"
+cmd = "./gradlew compileJava --console=plain -q"
+fast = true
+timeout = "180s"
+
+[[stage]]
+name = "test-compile"
+cmd = "./gradlew compileTestJava --console=plain -q"
+fast = false
+timeout = "120s"
+
+[[stage]]
+name = "unit-tests"
+cmd = "./gradlew test --console=plain"
+fast = false
+timeout = "300s"
