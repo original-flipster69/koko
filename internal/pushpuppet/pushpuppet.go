@@ -22,7 +22,6 @@ import (
 	"github.com/original-flipster69/koko/internal/diff"
 	"github.com/original-flipster69/koko/internal/editor"
 	"github.com/original-flipster69/koko/internal/ignore"
-	"github.com/original-flipster69/koko/internal/memories"
 	"github.com/original-flipster69/koko/internal/policy"
 	"github.com/original-flipster69/koko/internal/privacy"
 	"github.com/original-flipster69/koko/internal/provider"
@@ -40,7 +39,6 @@ type PushPuppet struct {
 	editor           *editor.Editor
 	sandbox          *sandbox.Sandbox
 	ignore           *ignore.Matcher
-	memory           *memories.Store
 	cmdPolicy        *policy.CmdPolicy
 	scheme           ui.Scheme
 	verifier         Verifier
@@ -232,7 +230,6 @@ type Verifier interface {
 }
 
 type Options struct {
-	Memory           *memories.Store
 	CmdPolicy        *policy.CmdPolicy
 	Ignore           *ignore.Matcher
 	Scheme           ui.Scheme
@@ -256,7 +253,6 @@ func New(p provider.Provider, sb *sandbox.Sandbox, out io.Writer, confirm confir
 		output:           out,
 		confirm:          confirm,
 		ignore:           opts.Ignore,
-		memory:           opts.Memory,
 		cmdPolicy:        opts.CmdPolicy,
 		scheme:           opts.Scheme,
 		verifier:         opts.Verifier,
@@ -346,15 +342,13 @@ const (
 
 	execWallTimeout = 10 * time.Minute
 	execMaxCapture  = 64 * 1024
-
-	memoryBodyPreview = 500
 )
 
 func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 	p.mu.Lock()
 	slog.Info("user input received", "length", len(userInput), "plan_mode", p.planMode)
 	if p.planMode {
-		userInput = "[PLAN MODE — read-only] Investigate using read_file, list_dir, search_files, and list_memories. Do NOT attempt to modify anything. When you have a concrete plan, call exit_plan_mode with the plan as markdown (steps, files to change, high-level approach). The user will approve or reject it.\n\n" + userInput
+		userInput = "[PLAN MODE — read-only] Investigate using read_file, list_dir, and search_files. Do NOT attempt to modify anything. When you have a concrete plan, call exit_plan_mode with the plan as markdown (steps, files to change, high-level approach). The user will approve or reject it.\n\n" + userInput
 	}
 	p.history = append(p.history, provider.Msg{
 		Role:    provider.User,
@@ -958,67 +952,6 @@ func (p *PushPuppet) execCmd(ctx context.Context, tc provider.ToolCall) string {
 		return "exit 0 (no output)"
 	}
 	return output
-}
-
-func (p *PushPuppet) saveMemory(ctx context.Context, tc provider.ToolCall) string {
-	if p.memory == nil {
-		return "error: memories not configured"
-	}
-	if err := p.requireArgs(tc, "name", "type", "body"); err != nil {
-		return fmt.Sprintf("error: %v", err)
-	}
-	path, err := p.memory.Save(memories.Memory{
-		Name:        tc.Args["name"],
-		Description: tc.Args["description"],
-		Type:        memories.Type(tc.Args["type"]),
-		Body:        tc.Args["body"],
-	})
-	if err != nil {
-		return fmt.Sprintf("error: %v", err)
-	}
-	return fmt.Sprintf("saved memories %q to %s", tc.Args["name"], filepath.Base(path))
-}
-
-func (p *PushPuppet) deleteMemory(ctx context.Context, tc provider.ToolCall) string {
-	if p.memory == nil {
-		return "error: memories not configured"
-	}
-	if err := p.requireArgs(tc, "name"); err != nil {
-		return fmt.Sprintf("error: %v", err)
-	}
-	if err := p.memory.Delete(tc.Args["name"]); err != nil {
-		return fmt.Sprintf("error: %v", err)
-	}
-	return fmt.Sprintf("deleted memories %q", tc.Args["name"])
-}
-
-func (p *PushPuppet) listMemories(ctx context.Context, tc provider.ToolCall) string {
-	if p.memory == nil {
-		return "error: memories not configured"
-	}
-	list, err := p.memory.List()
-	if err != nil {
-		return fmt.Sprintf("error: %v", err)
-	}
-	if len(list) == 0 {
-		return "(no memories stored)"
-	}
-	var b strings.Builder
-	for _, m := range list {
-		desc := m.Description
-		if desc == "" {
-			desc = "(no description)"
-		}
-		b.WriteString(fmt.Sprintf("- %s [%s]: %s\n", m.Name, m.Type, desc))
-		body := m.Body
-		if len(body) > memoryBodyPreview {
-			body = body[:memoryBodyPreview] + "...(truncated; use p more specific tool to read the full body)"
-		}
-		if body != "" {
-			b.WriteString("  " + strings.ReplaceAll(body, "\n", "\n  ") + "\n")
-		}
-	}
-	return b.String()
 }
 
 func (p *PushPuppet) exitPlanMode(ctx context.Context, tc provider.ToolCall) string {

@@ -13,13 +13,13 @@ import (
 
 	"github.com/original-flipster69/koko/internal/config"
 	"github.com/original-flipster69/koko/internal/ignore"
-	"github.com/original-flipster69/koko/internal/memories"
 	"github.com/original-flipster69/koko/internal/plays"
 	"github.com/original-flipster69/koko/internal/policy"
 	"github.com/original-flipster69/koko/internal/project"
 	"github.com/original-flipster69/koko/internal/provider"
 	"github.com/original-flipster69/koko/internal/pushpuppet"
 	"github.com/original-flipster69/koko/internal/sandbox"
+	"github.com/original-flipster69/koko/internal/style"
 	"github.com/original-flipster69/koko/internal/terminal"
 	"github.com/original-flipster69/koko/internal/ui"
 	"github.com/original-flipster69/koko/internal/verify"
@@ -28,7 +28,6 @@ import (
 const (
 	playsDir = "plays"
 	logFile  = "koko.log"
-	memoDir  = "memories"
 
 	llmStreamTimeout = 5 * time.Minute
 )
@@ -91,9 +90,12 @@ func Run(opts Flags) error {
 		defer log.Close()
 	}
 
-	memoStore, err := memories.Open(filepath.Join(kokoRoot, memoDir))
+	styleSection, err := style.Load(
+		filepath.Join(kokoRoot, style.FileName),
+		filepath.Join(cfg.Sandbox.Root, config.ProjectConfigDir, style.FileName),
+	)
 	if err != nil {
-		return fmt.Errorf("failed to open memories store: %v", err)
+		return err
 	}
 
 	var ignoreMatcher *ignore.Matcher
@@ -110,11 +112,11 @@ func Run(opts Flags) error {
 
 	stack := project.Scan(cfg.Sandbox.Root)
 	projectCtx := stack.Summary()
-	if idx := memoStore.Index(); idx != "" {
+	if styleSection != "" {
 		if projectCtx != "" {
 			projectCtx += "\n\n"
 		}
-		projectCtx += "Stored memories (use list_memories to read bodies, save_memory/delete_memory to modify):\n" + idx
+		projectCtx += styleSection
 	}
 
 	verifier := loadVerifier(sb.Root(), kokoRoot, cfg)
@@ -134,7 +136,6 @@ func Run(opts Flags) error {
 
 	cpuSec, memMB, fileMB := cfg.Sandbox.Exec.Limits()
 	a := pushpuppet.New(llm, sb, os.Stdout, confirm, pushpuppet.Options{
-		Memory:           memoStore,
 		CmdPolicy:        cmdPolicy,
 		Ignore:           ignoreMatcher,
 		Scheme:           scheme,
@@ -154,7 +155,7 @@ func Run(opts Flags) error {
 	}
 
 	cmds := make(map[string]command)
-	register(cmds, commandList(sb, memoStore, playsReg, cfg, kokoRoot, cfgPath, sb.Root(), opts, apply)...)
+	register(cmds, commandList(sb, playsReg, cfg, kokoRoot, cfgPath, sb.Root(), opts, apply)...)
 	register(cmds, help{cmds})
 
 	knownCommands := make([]string, 0, len(cmds))
@@ -296,11 +297,10 @@ func register(cmds map[string]command, list ...cmdDef) {
 // (everything except :help, which is registered separately because it needs the
 // finished command map). name()/desc()/args() ignore the injected deps, so it
 // can be called with zero values purely to enumerate commands.
-func commandList(sb *sandbox.Sandbox, memo *memories.Store, plays *plays.Registry, cfg *config.Config, kokoRoot, cfgPath, sandboxRoot string, flags Flags, apply func(config.Config) (applied, restart []string)) []cmdDef {
+func commandList(sb *sandbox.Sandbox, plays *plays.Registry, cfg *config.Config, kokoRoot, cfgPath, sandboxRoot string, flags Flags, apply func(config.Config) (applied, restart []string)) []cmdDef {
 	return []cmdDef{
 		koko{}, clear{}, undo{}, tokens{}, compact{}, plan{}, vision{},
 		run{sb},
-		memoriesCmd{memo},
 		playsCmd{plays},
 		model{}, effort{}, configCmd{cfg, kokoRoot}, save{kokoRoot}, resume{kokoRoot},
 		reload{cfgPath, flags, apply}, cageCmd{kokoRoot, sandboxRoot},
