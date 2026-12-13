@@ -1,0 +1,29 @@
+# Python verification pipeline
+# This can be used as a default pipeline for Python projects
+# Save this in ~/.koko/pipelines/python.toml and reference it in config.toml
+#
+# Assumes ruff, mypy and pytest are installed in the project environment.
+
+[[stage]]
+name = "format"
+cmd = "ruff format --check ."
+fast = true
+timeout = "30s"
+
+[[stage]]
+name = "lint"
+cmd = "ruff check ."
+fast = true
+timeout = "30s"
+
+[[stage]]
+name = "typecheck"
+cmd = "python -m mypy ."
+fast = true
+timeout = "180s"
+
+[[stage]]
+name = "unit-tests"
+cmd = "python -m pytest -q"
+fast = false
+timeout = "300s"
