@@ -130,8 +130,8 @@ func (r reload) do(opts cmdOpts) string {
 }
 
 type cageCmd struct {
-	kokoDir     string
-	sandboxRoot string
+	kokoDir string
+	root    string
 }
 
 func (c cageCmd) name() string { return "cage" }
@@ -162,7 +162,7 @@ func (c cageCmd) do(opts cmdOpts) string {
 		}
 	}
 	if !filepath.IsAbs(outDir) {
-		outDir = filepath.Join(c.sandboxRoot, outDir)
+		outDir = filepath.Join(c.root, outDir)
 	}
 	script, err := cage.Generate(co)
 	if err != nil {

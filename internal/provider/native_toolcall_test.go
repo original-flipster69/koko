@@ -58,8 +58,6 @@ func TestEnsureToolID(t *testing.T) {
 }
 
 func TestToMistralMsgs_OrphanToolBecomesUser(t *testing.T) {
-	// A tool message not preceded by an assistant tool_calls (e.g. a poisoned
-	// session) must not be sent with role "tool" — Mistral rejects that ordering.
 	msgs := []Msg{
 		{Role: User, Content: "hi"},
 		{Role: Tool, ToolCallID: "x", ToolName: "read_file", Content: "orphan"},
@@ -70,7 +68,6 @@ func TestToMistralMsgs_OrphanToolBecomesUser(t *testing.T) {
 			t.Errorf("message %d emitted as role tool after non-assistant: %+v", i, m)
 		}
 	}
-	// the orphan content should survive somewhere
 	joined := ""
 	for _, m := range out {
 		if s, ok := m.Content.(string); ok {

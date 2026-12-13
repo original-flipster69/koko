@@ -36,8 +36,6 @@ const (
 	PureOrange     = 214
 )
 
-//FIXME potentially encapsulate the whole UI handling in a separate thing that then has the color scheme inside... but ok for now
-
 type Scheme struct {
 	Primary    string
 	Secondary  string

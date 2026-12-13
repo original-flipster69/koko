@@ -116,34 +116,30 @@ func (p *PushPuppet) trimHistory(ctx context.Context) {
 			break
 		} else {
 			droppedTokens += msgTokenEstimate
-		}
-	}
-
+		}	}
 	if len(newHist) < len(p.history) {
-		dropped := p.history[1 : len(p.history)-len(newHist)+1]
-		summary := summarizeMessages(dropped)
-		newHistWithSummary := make([]provider.Msg, 0, len(newHist)+2)
-		newHistWithSummary = append(newHistWithSummary, newHist[0])
-		newHistWithSummary = append(newHistWithSummary, provider.Msg{
-			Role:    provider.User,
-			Content: summary,
-		})
-		newHistWithSummary = append(newHistWithSummary, provider.Msg{
-			Role:    provider.Assistant,
-			Content: trimAck,
-		})
-		// Append remaining messages, ensuring we start with a user message
-		startIdx := 1
-		for startIdx < len(newHist) && newHist[startIdx].Role == provider.Assistant {
-			startIdx++
-		}
-		if startIdx < len(newHist) {
-			newHistWithSummary = append(newHistWithSummary, newHist[startIdx:]...)
-		} else {
-			// If no user message found, append all remaining messages
-			newHistWithSummary = append(newHistWithSummary, newHist[1:]...)
-		}
-		p.history = newHistWithSummary
+			dropped := p.history[1 : len(p.history)-len(newHist)+1]
+			summary := summarizeMessages(dropped)
+			newHistWithSummary := make([]provider.Msg, 0, len(newHist)+2)
+			newHistWithSummary = append(newHistWithSummary, newHist[0])
+			newHistWithSummary = append(newHistWithSummary, provider.Msg{
+				Role:    provider.User,
+				Content: summary,
+			})
+			newHistWithSummary = append(newHistWithSummary, provider.Msg{
+				Role:    provider.Assistant,
+				Content: trimAck,
+			})
+			startIdx := 1
+			for startIdx < len(newHist) && newHist[startIdx].Role == provider.Assistant {
+				startIdx++
+			}
+			if startIdx < len(newHist) {
+				newHistWithSummary = append(newHistWithSummary, newHist[startIdx:]...)
+			} else {
+				newHistWithSummary = append(newHistWithSummary, newHist[1:]...)
+			}
+			p.history = newHistWithSummary
 	} else {
 		p.history = newHist
 	}
@@ -185,17 +181,13 @@ func summarizeMessages(msgs []provider.Msg) string {
 	var out strings.Builder
 	out.WriteString(summaryHeader)
 
-	var filesModified []string
-	var filesRead []string
-	var commandsRun []string
-	var errors []string
-	var userRequests []string
+	var modified, read, cmds, errs, reqs []string
 
 	for _, m := range msgs {
 		switch m.Role {
 		case provider.User:
 			if strings.HasPrefix(m.Content, "Previous conversation") {
-				extractSummaryFacts(m.Content, &filesModified, &filesRead, &commandsRun, &errors, &userRequests)
+				extractSummaryFacts(m.Content, &modified, &read, &cmds, &errs, &reqs)
 				continue
 			}
 			req := m.Content
@@ -205,28 +197,28 @@ func summarizeMessages(msgs []provider.Msg) string {
 			if len(req) > maxSummarizedRequestLen {
 				req = req[:maxSummarizedRequestLen] + "..."
 			}
-			userRequests = append(userRequests, req)
+			reqs = append(reqs, req)
 		case provider.Assistant:
 			for _, tc := range m.ToolCalls {
 				switch tc.Name {
 				case "write_file", "replace_in_file", "delete_file":
 					if path := tc.Args["path"]; path != "" {
-						filesModified = append(filesModified, path)
+						modified = append(modified, path)
 					}
 				case "rename_file":
 					if path := tc.Args["new_path"]; path != "" {
-						filesModified = append(filesModified, path)
+						modified = append(modified, path)
 					}
 				case "read_file":
 					if path := tc.Args["path"]; path != "" {
-						filesRead = append(filesRead, path)
+						read = append(read, path)
 					}
 				case "exec_command":
 					cmd := tc.Args["command"]
 					if cmd == "" {
 						cmd = "(command)"
 					}
-					commandsRun = append(commandsRun, cmd)
+					cmds = append(cmds, cmd)
 				}
 			}
 		case provider.Tool:
@@ -236,30 +228,30 @@ func summarizeMessages(msgs []provider.Msg) string {
 			}
 			line = strings.TrimSpace(line)
 			if strings.HasPrefix(line, "error:") && len(line) < 200 {
-				errors = append(errors, line)
+				errs = append(errs, line)
 			}
 		}
 	}
 
-	if len(userRequests) > 0 {
+	if len(reqs) > 0 {
 		out.WriteString("User requests:\n")
-		for _, r := range dedupe(userRequests) {
+		for _, r := range dedupe(reqs) {
 			out.WriteString("- " + r + "\n")
 		}
 		out.WriteString("\n")
 	}
-	if len(filesModified) > 0 {
-		out.WriteString("Files modified: " + strings.Join(dedupePaths(filesModified), ", ") + "\n")
+	if len(modified) > 0 {
+		out.WriteString("Files modified: " + strings.Join(dedupePaths(modified), ", ") + "\n")
 	}
-	if len(filesRead) > 0 {
-		out.WriteString("Files read: " + strings.Join(dedupePaths(filesRead), ", ") + "\n")
+	if len(read) > 0 {
+		out.WriteString("Files read: " + strings.Join(dedupePaths(read), ", ") + "\n")
 	}
-	if len(commandsRun) > 0 {
-		out.WriteString("Commands executed: " + strings.Join(dedupe(commandsRun), ", ") + "\n")
+	if len(cmds) > 0 {
+		out.WriteString("Commands executed: " + strings.Join(dedupe(cmds), ", ") + "\n")
 	}
-	if len(errors) > 0 {
+	if len(errs) > 0 {
 		out.WriteString("\nErrors encountered:\n")
-		for _, e := range dedupe(errors) {
+		for _, e := range dedupe(errs) {
 			out.WriteString("- " + e + "\n")
 		}
 	}

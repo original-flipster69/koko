@@ -14,16 +14,16 @@ const maxBodyBytes = 16 * 1024
 type Mode string
 
 const (
-	Append   Mode = "append"   // global first, then project (default)
-	Override Mode = "override" // project file only, global ignored
+	Append   Mode = "append"
+	Override Mode = "override"
 )
 
-func Load(globalPath, projectPath string) (string, error) {
+func Load(globalPath, projPath string) (string, error) {
 	_, globalBody, err := read(globalPath)
 	if err != nil {
 		return "", err
 	}
-	mode, projectBody, err := read(projectPath)
+	mode, projBody, err := read(projPath)
 	if err != nil {
 		return "", err
 	}
@@ -33,14 +33,14 @@ func Load(globalPath, projectPath string) (string, error) {
 		mode = string(Append)
 	case Override:
 	default:
-		slog.Warn("style: unknown mode in project STYLE.md, falling back to append", "mode", mode, "path", projectPath)
+		slog.Warn("style: unknown mode in project STYLE.md, falling back to append", "mode", mode, "path", projPath)
 		mode = string(Append)
 	}
 
 	if mode == string(Override) {
 		globalBody = ""
 	}
-	if globalBody == "" && projectBody == "" {
+	if globalBody == "" && projBody == "" {
 		return "", nil
 	}
 
@@ -49,11 +49,11 @@ func Load(globalPath, projectPath string) (string, error) {
 	if globalBody != "" {
 		fmt.Fprintf(&b, "(from %s)\n%s\n", globalPath, globalBody)
 	}
-	if projectBody != "" {
+	if projBody != "" {
 		if globalBody != "" {
 			b.WriteString("\n")
 		}
-		fmt.Fprintf(&b, "(from %s)\n%s\n", projectPath, projectBody)
+		fmt.Fprintf(&b, "(from %s)\n%s\n", projPath, projBody)
 	}
 	return strings.TrimRight(b.String(), "\n"), nil
 }

@@ -111,12 +111,12 @@ func Run(opts Flags) error {
 	}
 
 	stack := project.Scan(cfg.Sandbox.Root)
-	projectCtx := stack.Summary()
+	projCtx := stack.Summary()
 	if styleSection != "" {
-		if projectCtx != "" {
-			projectCtx += "\n\n"
+		if projCtx != "" {
+			projCtx += "\n\n"
 		}
-		projectCtx += styleSection
+		projCtx += styleSection
 	}
 
 	verifier := loadVerifier(sb.Root(), kokoRoot, cfg)
@@ -140,7 +140,7 @@ func Run(opts Flags) error {
 		Ignore:           ignoreMatcher,
 		Scheme:           scheme,
 		Verifier:         verifier,
-		ProjectCtx:       projectCtx,
+		ProjectCtx:       projCtx,
 		ThinkingVerbs:    cfg.Style.ThinkingVerbs,
 		MaxSessionTokens: cfg.Llm.MaxSessionTokens,
 		StreamTimeout:    llmStreamTimeout,
@@ -185,9 +185,9 @@ func Run(opts Flags) error {
 		return true, "", cur.Error(fmt.Sprintf("unknown command: %s (try :help)", name))
 	}
 
-	projectConfigNote := ""
+	projNote := ""
 	if p := config.ProjectConfigPath(cfg.Sandbox.Root); fileExists(p) {
-		projectConfigNote = ui.Dim + scheme.Muted + "  note: project config applied from " + p + ui.Reset + "\n\n"
+		projNote = ui.Dim + scheme.Muted + "  note: project config applied from " + p + ui.Reset + "\n\n"
 	}
 
 	mascotFrames := ui.MascotFrames(scheme)
@@ -200,7 +200,7 @@ func Run(opts Flags) error {
 		if warning := ui.PrivacyWarning(llm.Name()); !cfg.Sandbox.SuppressPrivacyWarning && warning != "" {
 			splash += warning + "\n\n"
 		}
-		splash += projectConfigNote
+		splash += projNote
 		splashes[i] = splash
 	}
 
@@ -293,17 +293,13 @@ func register(cmds map[string]command, list ...cmdDef) {
 	}
 }
 
-// commandList is the single source of truth for the built-in colon commands
-// (everything except :help, which is registered separately because it needs the
-// finished command map). name()/desc()/args() ignore the injected deps, so it
-// can be called with zero values purely to enumerate commands.
-func commandList(sb *sandbox.Sandbox, plays *plays.Registry, cfg *config.Config, kokoRoot, cfgPath, sandboxRoot string, flags Flags, apply func(config.Config) (applied, restart []string)) []cmdDef {
+func commandList(sb *sandbox.Sandbox, plays *plays.Registry, cfg *config.Config, kokoRoot, cfgPath, root string, flags Flags, apply func(config.Config) (applied, restart []string)) []cmdDef {
 	return []cmdDef{
 		koko{}, clear{}, undo{}, tokens{}, compact{}, plan{}, vision{},
 		run{sb},
 		playsCmd{plays},
 		model{}, effort{}, configCmd{cfg, kokoRoot}, save{kokoRoot}, resume{kokoRoot},
-		reload{cfgPath, flags, apply}, cageCmd{kokoRoot, sandboxRoot},
+		reload{cfgPath, flags, apply}, cageCmd{kokoRoot, root},
 	}
 }
 
@@ -349,16 +345,16 @@ func confirmElevated(r io.Reader, w io.Writer) bool {
 	return answer == "y" || answer == "yes"
 }
 
-func loadVerifier(projectRoot, kokoRoot string, cfg *config.Config) pushpuppet.Verifier {
-	pipelinePath := filepath.Join(projectRoot, config.ProjectConfigDir, "pipeline.toml")
+func loadVerifier(root, kokoRoot string, cfg *config.Config) pushpuppet.Verifier {
+	pipelinePath := filepath.Join(root, config.ProjectConfigDir, "pipeline.toml")
 	pipeline, err := verify.Load(pipelinePath)
 	pipelineSource := filepath.Join(config.ProjectConfigDir, "pipeline.toml")
 	if err != nil {
 		if !os.IsNotExist(err) {
 			fmt.Fprintf(os.Stderr, "warning: ignoring %s: %v\n", pipelinePath, err)
 		}
-		language := config.DetectLanguage(projectRoot)
-		pipeline, err = loadLanguagePipeline(projectRoot, cfg, kokoRoot)
+		language := config.DetectLanguage(root)
+		pipeline, err = loadLanguagePipeline(root, cfg, kokoRoot)
 		pipelineSource = fmt.Sprintf("language default (%s) from ~/.koko/pipelines/%s.toml", language, language)
 		if err != nil {
 			if !os.IsNotExist(err) {
@@ -369,7 +365,7 @@ func loadVerifier(projectRoot, kokoRoot string, cfg *config.Config) pushpuppet.V
 	}
 
 	trust := verify.NewTrustStore(kokoRoot)
-	approved, err := trust.Approved(projectRoot, pipeline.Hash)
+	approved, err := trust.Approved(root, pipeline.Hash)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "warning: cannot read verification trust store: %v\n", err)
 		return nil
@@ -378,17 +374,17 @@ func loadVerifier(projectRoot, kokoRoot string, cfg *config.Config) pushpuppet.V
 		if !confirmPipeline(os.Stdin, os.Stdout, pipeline.Commands(), pipelineSource) {
 			return nil
 		}
-		if err := trust.Approve(projectRoot, pipeline.Hash); err != nil {
+		if err := trust.Approve(root, pipeline.Hash); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: cannot record pipeline approval: %v\n", err)
 			return nil
 		}
 	}
 
-	return verify.NewTrigger(verify.NewRunner(projectRoot, 0), pipeline)
+	return verify.NewTrigger(verify.NewRunner(root, 0), pipeline)
 }
 
-func loadLanguagePipeline(projectRoot string, cfg *config.Config, kokoRoot string) (verify.Pipeline, error) {
-	language := config.DetectLanguage(projectRoot)
+func loadLanguagePipeline(root string, cfg *config.Config, kokoRoot string) (verify.Pipeline, error) {
+	language := config.DetectLanguage(root)
 	if language == "" {
 		return verify.Pipeline{}, os.ErrNotExist
 	}

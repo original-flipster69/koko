@@ -51,10 +51,6 @@ func (m *mistral) SetModel(s string)  { m.model = s }
 func (m *mistral) Effort() Effort     { return m.effort }
 func (m *mistral) SetEffort(e Effort) { m.effort = e }
 
-// mistralReasoningEffort maps the abstract effort level onto Mistral's
-// reasoning_effort, which only accepts "high" or "none". low collapses to
-// "none"; medium and high both map to "high". Returns "" to omit the field.
-// Note: native-reasoning models (magistral) reject this with HTTP 422.
 func mistralReasoningEffort(e Effort) string {
 	switch e {
 	case EffortLow:
@@ -68,10 +64,6 @@ func mistralReasoningEffort(e Effort) string {
 
 func toMistralMsgs(msgs []Msg) []mistralMsg {
 	var out []mistralMsg
-	// toolOK tracks whether a tool message may legally follow at this point —
-	// true only directly after an assistant with tool_calls, or another tool
-	// message. Orphan tool messages (e.g. from a legacy/edited session) are
-	// downgraded to user text so Mistral's role ordering stays valid.
 	toolOK := false
 	for _, msg := range msgs {
 		if msg.Role == Assistant && len(msg.ToolCalls) == 0 && len(msg.Imgs) == 0 && strings.TrimSpace(msg.Content) == "" {
@@ -159,7 +151,6 @@ func toMistralToolCalls(calls []ToolCall) []mistralReqToolCall {
 
 const toolIDAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
-// Mistral requires tool_call ids to be exactly 9 alphanumeric characters.
 func ensureToolID(id string) string {
 	if validToolID(id) {
 		return id
