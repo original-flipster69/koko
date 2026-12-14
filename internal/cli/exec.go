@@ -17,15 +17,15 @@ func (r run) do(opts cmdOpts) string {
 	if len(opts.parts()) < 2 {
 		return opts.scheme().Error("usage: :run <command>")
 	}
-	cmdStr := strings.TrimPrefix(opts.input, ":run ")
-	return runShell(r.sb, cmdStr, opts.scheme())
+	cmd := strings.TrimPrefix(opts.input, ":run ")
+	return runShell(r.sb, cmd, opts.scheme())
 }
 
-func runShell(sb *sandbox.Sandbox, cmdStr string, scheme ui.Scheme) string {
-	runCmd := exec.Command("sh", "-c", cmdStr)
-	runCmd.Dir = sb.Root()
-	output, err := runCmd.CombinedOutput()
-	text := strings.TrimRight(string(output), "\n")
+func runShell(sb *sandbox.Sandbox, cmd string, scheme ui.Scheme) string {
+	rc := exec.Command("sh", "-c", cmd)
+	rc.Dir = sb.Root()
+	out, err := rc.CombinedOutput()
+	text := strings.TrimRight(string(out), "\n")
 	if err != nil {
 		return scheme.Error(text)
 	}

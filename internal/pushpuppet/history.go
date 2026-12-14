@@ -88,62 +88,59 @@ func (p *PushPuppet) trimHistory(ctx context.Context) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	realTotal := p.lastInputTokens
-	if realTotal == 0 {
-		realTotal = estimateMessagesTokens(p.history)
+	real := p.lastInputTokens
+	if real == 0 {
+		real = estimateMessagesTokens(p.history)
 	}
 
-	if realTotal <= maxHistoryTokens {
+	if real <= maxHistoryTokens {
 		return
 	}
 
 	target := maxHistoryTokens * 3 / 5
 
-	tokensToDrop := realTotal - target
-	if tokensToDrop <= 0 {
+	toDrop := real - target
+	if toDrop <= 0 {
 		return
 	}
 
 	newHist := make([]provider.Msg, 0, len(p.history))
 	newHist = append(newHist, p.history[0])
-	droppedTokens := 0
+	dropped := 0
 
 	for i := 1; i < len(p.history); i++ {
 		msg := p.history[i]
-		msgTokenEstimate := provider.MsgTokens(msg)
-		if droppedTokens+msgTokenEstimate > tokensToDrop {
+		est := provider.MsgTokens(msg)
+		if dropped+est > toDrop {
 			newHist = append(newHist, p.history[i:]...)
 			break
 		} else {
-			droppedTokens += msgTokenEstimate
+			dropped += est
 		}
 	}
 
 	if len(newHist) < len(p.history) {
-		dropped := p.history[1 : len(p.history)-len(newHist)+1]
-		summary := summarizeMessages(dropped)
-		newHistWithSummary := make([]provider.Msg, 0, len(newHist)+2)
-		newHistWithSummary = append(newHistWithSummary, newHist[0])
-		newHistWithSummary = append(newHistWithSummary, provider.Msg{
+		summary := summarizeMessages(p.history[1 : len(p.history)-len(newHist)+1])
+		h := make([]provider.Msg, 0, len(newHist)+2)
+		h = append(h, newHist[0])
+		h = append(h, provider.Msg{
 			Role:    provider.User,
 			Content: summary,
 		})
-		newHistWithSummary = append(newHistWithSummary, provider.Msg{
+		h = append(h, provider.Msg{
 			Role:    provider.Assistant,
 			Content: trimAck,
 		})
-		// Append remaining messages, ensuring we start with a user message
 		startIdx := 1
 		for startIdx < len(newHist) && newHist[startIdx].Role == provider.Assistant {
 			startIdx++
 		}
 		if startIdx < len(newHist) {
-			newHistWithSummary = append(newHistWithSummary, newHist[startIdx:]...)
+			h = append(h, newHist[startIdx:]...)
 		} else {
-			// If no user message found, append all remaining messages
-			newHistWithSummary = append(newHistWithSummary, newHist[1:]...)
+			h = append(h, newHist[1:]...)
 		}
-		p.history = newHistWithSummary
+		p.history = h
 	} else {
 		p.history = newHist
 	}
@@ -155,7 +152,7 @@ func (p *PushPuppet) trimHistory(ctx context.Context) {
 	} else {
 		p.TotalInput = estimateMessagesTokens(p.history)
 	}
-	slog.Info("history trimmed", "dropped_tokens", droppedTokens, "real_before", realTotal, "target", target)
+	slog.Info("history trimmed", "dropped_tokens", dropped, "real_before", real, "target", target)
 }
 
 func (p *PushPuppet) estimateTokens() int {

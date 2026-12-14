@@ -51,7 +51,7 @@ func (a *claude) SetEffort(e Effort) { a.effort = e }
 func (a *claude) request(msgs []Msg, tools []ToolDef, stream bool) claudeReq {
 	msgs = flattenToolMessages(msgs)
 	var system string
-	var apiMessages []claudeMsg
+	var apiMsgs []claudeMsg
 	for _, m := range msgs {
 		if m.Role == System {
 			system = m.Content
@@ -75,12 +75,12 @@ func (a *claude) request(msgs []Msg, tools []ToolDef, stream bool) claudeReq {
 					"text": m.Content,
 				})
 			}
-			apiMessages = append(apiMessages, claudeMsg{
+			apiMsgs = append(apiMsgs, claudeMsg{
 				Role:    string(m.Role),
 				Content: blocks,
 			})
 		} else {
-			apiMessages = append(apiMessages, claudeMsg{
+			apiMsgs = append(apiMsgs, claudeMsg{
 				Role:    string(m.Role),
 				Content: m.Content,
 			})
@@ -90,7 +90,7 @@ func (a *claude) request(msgs []Msg, tools []ToolDef, stream bool) claudeReq {
 	reqBody := claudeReq{
 		Model:     a.model,
 		MaxTokens: a.maxTokens,
-		Msgs:      apiMessages,
+		Msgs:      apiMsgs,
 		Stream:    stream,
 	}
 	if system != "" {
@@ -167,8 +167,8 @@ func (a *claude) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, on
 	defer resp.Body.Close()
 
 	result := &Response{}
-	var currentToolName string
-	var currentToolInput strings.Builder
+	var toolName string
+	var toolInput strings.Builder
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
@@ -201,8 +201,8 @@ func (a *claude) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, on
 			}
 		case "content_block_start":
 			if event.ContentBlock.Type == "tool_use" {
-				currentToolName = event.ContentBlock.Name
-				currentToolInput.Reset()
+				toolName = event.ContentBlock.Name
+				toolInput.Reset()
 			}
 		case "content_block_delta":
 			if event.Delta.Type == "text_delta" {
@@ -211,23 +211,23 @@ func (a *claude) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, on
 					onDelta(StreamDelta{Text: event.Delta.Text})
 				}
 			} else if event.Delta.Type == "input_json_delta" {
-				currentToolInput.WriteString(event.Delta.PartialJSON)
+				toolInput.WriteString(event.Delta.PartialJSON)
 			}
 		case "content_block_stop":
-			if currentToolName != "" {
+			if toolName != "" {
 				args := make(map[string]string)
-				rawArgs := currentToolInput.String()
+				rawArgs := toolInput.String()
 				var raw map[string]interface{}
 				if err := json.Unmarshal([]byte(rawArgs), &raw); err == nil {
 					args = coerceArgs(raw)
 				} else {
-					slog.Warn("claude stream tool args parse failed", "tool", currentToolName, "raw_len", len(rawArgs), "err", err)
+					slog.Warn("claude stream tool args parse failed", "tool", toolName, "raw_len", len(rawArgs), "err", err)
 				}
 				result.ToolCalls = append(result.ToolCalls, ToolCall{
-					Name: currentToolName,
+					Name: toolName,
 					Args: args,
 				})
-				currentToolName = ""
+				toolName = ""
 			}
 		case "message_delta":
 			if event.Usg.Output > 0 {
