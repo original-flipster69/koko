@@ -35,16 +35,16 @@ func Generate(opts Options) (Script, error) {
 	if !namePattern.MatchString(group) {
 		return Script{}, fmt.Errorf("invalid group %q (use lowercase letters, digits, '-' or '_', starting with a letter or '_')", group)
 	}
-	pass, err := genPass()
+	password, err := generatePassword()
 	if err != nil {
 		return Script{}, err
 	}
 	var body string
 	switch opts.GOOS {
 	case "darwin":
-		body = darwinScript(opts.Username, pass, group)
+		body = darwinScript(opts.Username, password, group)
 	case "linux":
-		body = linuxScript(opts.Username, pass, group)
+		body = linuxScript(opts.Username, password, group)
 	default:
 		return Script{}, fmt.Errorf("unsupported platform %q (cage supports darwin and linux)", opts.GOOS)
 	}
@@ -56,7 +56,7 @@ func Generate(opts Options) (Script, error) {
 	}, nil
 }
 
-func genPass() (string, error) {
+func generatePassword() (string, error) {
 	buf := make([]byte, 18)
 	if _, err := rand.Read(buf); err != nil {
 		return "", fmt.Errorf("generating password: %w", err)
@@ -64,7 +64,7 @@ func genPass() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
-func header(user, pass, group string) string {
+func header(username, password, group string) string {
 	return fmt.Sprintf(`#!/bin/sh
 # koko :cage setup for a dedicated low-privilege user.
 # Review every line before running. Run with:  sudo sh %s
@@ -76,11 +76,11 @@ set -eu
 NEW_USER="%s"
 GROUP="%s"
 PASSWORD="%s"
-`, "cage-"+user+".sh", user, group, pass)
+`, "cage-"+username+".sh", username, group, password)
 }
 
-func darwinScript(user, pass, group string) string {
-	return header(user, pass, group) + `
+func darwinScript(username, password, group string) string {
+	return header(username, password, group) + `
 PREFERRED_ID=69
 
 # Prefer PREFERRED_ID; fall back to (highest existing + 1) if it is taken.
@@ -119,8 +119,8 @@ echo "Done. Add 'umask 002' to your shell rc so shared files stay group-writable
 `
 }
 
-func linuxScript(user, pass, group string) string {
-	return header(user, pass, group) + `
+func linuxScript(username, password, group string) string {
+	return header(username, password, group) + `
 PREFERRED_ID=69
 
 # Prefer PREFERRED_ID; fall back to (highest existing + 1) if it is taken.

@@ -18,12 +18,12 @@ const (
 	Override Mode = "override" // project file only, global ignored
 )
 
-func Load(gPath, pPath string) (string, error) {
-	_, gBody, err := read(gPath)
+func Load(globalPath, projectPath string) (string, error) {
+	_, globalBody, err := read(globalPath)
 	if err != nil {
 		return "", err
 	}
-	mode, pBody, err := read(pPath)
+	mode, projectBody, err := read(projectPath)
 	if err != nil {
 		return "", err
 	}
@@ -33,27 +33,27 @@ func Load(gPath, pPath string) (string, error) {
 		mode = string(Append)
 	case Override:
 	default:
-		slog.Warn("style: unknown mode in project STYLE.md, falling back to append", "mode", mode, "path", pPath)
+		slog.Warn("style: unknown mode in project STYLE.md, falling back to append", "mode", mode, "path", projectPath)
 		mode = string(Append)
 	}
 
 	if mode == string(Override) {
-		gBody = ""
+		globalBody = ""
 	}
-	if gBody == "" && pBody == "" {
+	if globalBody == "" && projectBody == "" {
 		return "", nil
 	}
 
 	var b strings.Builder
 	b.WriteString("STYLE & PERSISTENT INSTRUCTIONS\n")
-	if gBody != "" {
-		fmt.Fprintf(&b, "(from %s)\n%s\n", gPath, gBody)
+	if globalBody != "" {
+		fmt.Fprintf(&b, "(from %s)\n%s\n", globalPath, globalBody)
 	}
-	if pBody != "" {
-		if gBody != "" {
+	if projectBody != "" {
+		if globalBody != "" {
 			b.WriteString("\n")
 		}
-		fmt.Fprintf(&b, "(from %s)\n%s\n", pPath, pBody)
+		fmt.Fprintf(&b, "(from %s)\n%s\n", projectPath, projectBody)
 	}
 	return strings.TrimRight(b.String(), "\n"), nil
 }
