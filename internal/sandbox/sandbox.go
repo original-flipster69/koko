@@ -96,12 +96,12 @@ func (s *Sandbox) ValidatePath(path string) (ValidPath, error) {
 	}
 
 	allowed := false
-	for _, dir := range s.allowedDirs {
-		if evaluated == dir {
+	for _, absDir := range s.allowedDirs {
+		if evaluated == absDir {
 			allowed = true
 			break
 		}
-		rel, err := filepath.Rel(dir, evaluated)
+		rel, err := filepath.Rel(absDir, evaluated)
 		if err != nil {
 			continue
 		}

@@ -53,10 +53,10 @@ func toOllamaMsgs(messages []Msg) []ollamaMsg {
 	return out
 }
 
-func (o *ollama) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, onDelta func(StreamDelta)) (*Response, error) {
+func (o *ollama) ChatStream(ctx context.Context, messages []Msg, tools []ToolDef, onDelta func(StreamDelta)) (*Response, error) {
 	reqBody := ollamaReq{
 		Model:     o.model,
-		Messages:  toOllamaMsgs(msgs),
+		Messages:  toOllamaMsgs(messages),
 		Stream:    true,
 		KeepAlive: ollamaKeepAlive,
 		Think:     string(o.effort),

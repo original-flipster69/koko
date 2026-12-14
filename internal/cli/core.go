@@ -96,11 +96,11 @@ func (h help) do(_ cmdOpts) string {
 	sort.Strings(names)
 	var b strings.Builder
 	for _, n := range names {
-		d := n
+		display := n
 		if h.cmds[n].args != "" {
-			d = n + " " + h.cmds[n].args
+			display = n + " " + h.cmds[n].args
 		}
-		b.WriteString(fmt.Sprintf("%-14s— %s\n", d, h.cmds[n].desc))
+		b.WriteString(fmt.Sprintf("%-14s— %s\n", display, h.cmds[n].desc))
 	}
 	b.WriteString(fmt.Sprintf("%-14s— %s", ":<name>", "run a play by name (e.g. :review)"))
 	return b.String()

@@ -63,8 +63,8 @@ func (c configCmd) do(opts cmdOpts) string {
 	b.WriteString(scheme.Info("sandbox", c.cfg.Sandbox.Root) + "\n")
 	b.WriteString(scheme.Info("max_tok", fmt.Sprintf("%d", c.cfg.Llm.MaxTokens)) + "\n")
 	b.WriteString(scheme.Info("session", fmt.Sprintf("%d max tokens", c.cfg.Llm.MaxSessionTokens)) + "\n")
-	cpu, mem, file := c.cfg.Sandbox.Exec.Limits()
-	b.WriteString(scheme.Info("exec", fmt.Sprintf("%s (%ds cpu, %dMB mem, %dMB file)", c.cfg.Sandbox.Exec.Profile, cpu, mem, file)) + "\n")
+	cpuSec, memMB, fileMB := c.cfg.Sandbox.Exec.Limits()
+	b.WriteString(scheme.Info("exec", fmt.Sprintf("%s (%ds cpu, %dMB mem, %dMB file)", c.cfg.Sandbox.Exec.Profile, cpuSec, memMB, fileMB)) + "\n")
 	b.WriteString(scheme.Info("scrub_pii", fmt.Sprintf("%v", c.cfg.Sandbox.ScrubPII)) + "\n")
 	b.WriteString(scheme.Info("verbs", strings.Join(c.cfg.Style.ThinkingVerbs, ", ")) + "\n")
 	b.WriteString(scheme.Info("config", config.Path(c.kokoDir)))
@@ -106,11 +106,11 @@ func (r reload) desc() string { return "Reload config from its sources" }
 func (r reload) args() string { return "" }
 func (r reload) do(opts cmdOpts) string {
 	scheme := opts.scheme()
-	nc, err := loadConfig(r.cfgPath, r.opts)
+	newCfg, err := loadConfig(r.cfgPath, r.opts)
 	if err != nil {
 		return scheme.Error(fmt.Sprintf("reload failed (keeping current config): %v", err))
 	}
-	applied, restart := r.apply(*nc)
+	applied, restart := r.apply(*newCfg)
 	if len(applied) == 0 && len(restart) == 0 {
 		return scheme.Info("reload", "config reloaded — no changes detected")
 	}
@@ -121,7 +121,7 @@ func (r reload) do(opts cmdOpts) string {
 	if len(restart) > 0 {
 		b.WriteString(scheme.Info("restart", "changed but needs restart: "+strings.Join(restart, ", ")) + "\n")
 	}
-	if slices.Contains(applied, "provider") && !nc.Sandbox.SuppressPrivacyWarning {
+	if slices.Contains(applied, "provider") && !newCfg.Sandbox.SuppressPrivacyWarning {
 		if warning := ui.PrivacyWarning(opts.a.ProviderName()); warning != "" {
 			b.WriteString(warning + "\n")
 		}

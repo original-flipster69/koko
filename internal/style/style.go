@@ -14,8 +14,8 @@ const maxBodyBytes = 16 * 1024
 type Mode string
 
 const (
-	Append   Mode = "append"
-	Override Mode = "override"
+	Append   Mode = "append"   // global first, then project (default)
+	Override Mode = "override" // project file only, global ignored
 )
 
 func Load(globalPath, projectPath string) (string, error) {
