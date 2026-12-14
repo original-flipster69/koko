@@ -36,9 +36,9 @@ func mkfile(t *testing.T, root, rel string) {
 func TestListDirExcludesGitAndDenied(t *testing.T) {
 	root := t.TempDir()
 	mkfile(t, root, "main.go")
-	mkfile(t, root, ".env")
-	mkfile(t, root, "secret.key")
-	mkfile(t, root, ".git/config")
+	mkfile(t, root, ".env")        // denied
+	mkfile(t, root, "secret.key")  // denied (*.key)
+	mkfile(t, root, ".git/config") // inside .git → always denied
 
 	a := newListPushPuppet(t, root, []string{".env", "*.key"})
 	out := a.listDir(context.Background(), provider.ToolCall{Args: map[string]string{"path": root}})

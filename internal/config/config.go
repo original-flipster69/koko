@@ -134,34 +134,34 @@ const (
 	ConfFile         = "config.toml"
 )
 
-func ProjectConfigPath(root string) string {
-	return filepath.Join(root, ProjectConfigDir, ConfFile)
+func ProjectConfigPath(sandboxRoot string) string {
+	return filepath.Join(sandboxRoot, ProjectConfigDir, ConfFile)
 }
 
 func Path(kokoDir string) string {
 	return filepath.Join(kokoDir, ConfFile)
 }
 
-var langFiles = []struct {
+var languageFiles = []struct {
 	file     string
 	language string
 }{
-	{"pom.xml", "java-maven"},
-	{"build.gradle", "java-gradle"},
-	{"package.json", "nodejs"},
-	{"requirements.txt", "python"},
-	{"pyproject.toml", "python"},
-	{"Cargo.toml", "rust"},
-	{"go.mod", "go"},
-	{"Gemfile", "ruby"},
-	{"composer.json", "php"},
-	{"Makefile", "c-cpp"},
-	{".csproj", "csharp"},
+	{"pom.xml", "java-maven"},       // Java Maven
+	{"build.gradle", "java-gradle"}, // Java Gradle / Kotlin / Groovy
+	{"package.json", "nodejs"},      // Node.js
+	{"requirements.txt", "python"},  // Python
+	{"pyproject.toml", "python"},    // Python
+	{"Cargo.toml", "rust"},          // Rust
+	{"go.mod", "go"},                // Go
+	{"Gemfile", "ruby"},             // Ruby
+	{"composer.json", "php"},        // PHP
+	{"Makefile", "c-cpp"},           // C/C++
+	{".csproj", "csharp"},           // C#
 }
 
-func DetectLanguage(root string) string {
-	for _, lf := range langFiles {
-		path := filepath.Join(root, lf.file)
+func DetectLanguage(projectRoot string) string {
+	for _, lf := range languageFiles {
+		path := filepath.Join(projectRoot, lf.file)
 		if _, err := os.Stat(path); err == nil {
 			return lf.language
 		}
@@ -170,11 +170,11 @@ func DetectLanguage(root string) string {
 	return ""
 }
 
-func (c *Config) ApplyProjectConfig(root string) ([]string, error) {
-	if root == "" {
+func (c *Config) ApplyProjectConfig(sandboxRoot string) ([]string, error) {
+	if sandboxRoot == "" {
 		return nil, nil
 	}
-	path := ProjectConfigPath(root)
+	path := ProjectConfigPath(sandboxRoot)
 	if _, err := os.Stat(path); err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -377,6 +377,7 @@ type Diff struct {
 	sandboxRoot, sandboxDirs, denyFiles, maxFileSize, SuppressPrivacyWarning                bool
 }
 
+// FIXME at some point clearly show old vs new value instead just 'changed'
 func (c *Config) Diff(next *Config) Diff {
 	providerChanged := next.Llm.Provider != c.Llm.Provider ||
 		next.Llm.Url != c.Llm.Url ||

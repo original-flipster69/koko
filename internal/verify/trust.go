@@ -26,16 +26,16 @@ func NewTrustStore(homeKokoDir string) *TrustStore {
 	return &TrustStore{path: filepath.Join(homeKokoDir, "trust.toml")}
 }
 
-func (s *TrustStore) Approved(proj, hash string) (bool, error) {
+func (s *TrustStore) Approved(projectPath, hash string) (bool, error) {
 	tf, err := s.load()
 	if err != nil {
 		return false, err
 	}
-	a, ok := tf.Projects[proj]
+	a, ok := tf.Projects[projectPath]
 	return ok && a.Hash == hash, nil
 }
 
-func (s *TrustStore) Approve(proj, hash string) error {
+func (s *TrustStore) Approve(projectPath, hash string) error {
 	tf, err := s.load()
 	if err != nil {
 		return err
@@ -43,7 +43,7 @@ func (s *TrustStore) Approve(proj, hash string) error {
 	if tf.Projects == nil {
 		tf.Projects = make(map[string]approval)
 	}
-	tf.Projects[proj] = approval{
+	tf.Projects[projectPath] = approval{
 		Hash:       hash,
 		ApprovedAt: time.Now().UTC().Format(time.RFC3339),
 	}

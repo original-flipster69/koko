@@ -24,11 +24,11 @@ func TestVisibleFiles(t *testing.T) {
 	}
 	mkfile("main.go")
 	mkfile("src/app.go")
-	mkfile(".env")
-	mkfile("secret.key")
-	mkfile("build/output.bin")
-	mkfile("notes.log")
-	mkfile(".git/config")
+	mkfile(".env")             // denied
+	mkfile("secret.key")       // denied (*.key)
+	mkfile("build/output.bin") // ignored dir
+	mkfile("notes.log")        // ignored pattern
+	mkfile(".git/config")      // skipped noise dir
 	mkfile("node_modules/lib/index.js")
 
 	deny := []string{".env", ".env.*", "*.key"}

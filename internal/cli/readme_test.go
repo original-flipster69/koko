@@ -6,6 +6,9 @@ import (
 	"testing"
 )
 
+// TestReadmeCoversCommands guards against shipping a colon command that isn't
+// documented in the README. It enumerates the canonical command list (plus the
+// separately-registered :help) and checks each `:name` appears.
 func TestReadmeCoversCommands(t *testing.T) {
 	readme, err := os.ReadFile("../../README.md")
 	if err != nil {
@@ -22,6 +25,8 @@ func TestReadmeCoversCommands(t *testing.T) {
 	}
 }
 
+// TestReadmeNoStaleCommands flags colon-prefixed tokens in the README's command
+// table that no longer map to a real command, so docs don't drift the other way.
 func TestReadmeNoStaleCommands(t *testing.T) {
 	readme, err := os.ReadFile("../../README.md")
 	if err != nil {

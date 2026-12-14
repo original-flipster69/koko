@@ -40,10 +40,10 @@ func (o *ollama) SetModel(m string)  { o.model = m }
 func (o *ollama) Effort() Effort     { return o.effort }
 func (o *ollama) SetEffort(e Effort) { o.effort = e }
 
-func toOllamaMsgs(msgs []Msg) []ollamaMsg {
-	msgs = flattenToolMessages(msgs)
+func toOllamaMsgs(messages []Msg) []ollamaMsg {
+	messages = flattenToolMessages(messages)
 	var out []ollamaMsg
-	for _, m := range msgs {
+	for _, m := range messages {
 		msg := ollamaMsg{Role: string(m.Role), Content: m.Content}
 		for _, img := range m.Imgs {
 			msg.Images = append(msg.Images, img.Data)
@@ -53,10 +53,10 @@ func toOllamaMsgs(msgs []Msg) []ollamaMsg {
 	return out
 }
 
-func (o *ollama) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, onDelta func(StreamDelta)) (*Response, error) {
+func (o *ollama) ChatStream(ctx context.Context, messages []Msg, tools []ToolDef, onDelta func(StreamDelta)) (*Response, error) {
 	reqBody := ollamaReq{
 		Model:     o.model,
-		Messages:  toOllamaMsgs(msgs),
+		Messages:  toOllamaMsgs(messages),
 		Stream:    true,
 		KeepAlive: ollamaKeepAlive,
 		Think:     string(o.effort),

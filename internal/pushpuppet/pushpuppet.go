@@ -344,15 +344,15 @@ const (
 	execMaxCapture  = 64 * 1024
 )
 
-func (p *PushPuppet) Run(ctx context.Context, input string) error {
+func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 	p.mu.Lock()
-	slog.Info("user input received", "length", len(input), "plan_mode", p.planMode)
+	slog.Info("user input received", "length", len(userInput), "plan_mode", p.planMode)
 	if p.planMode {
-		input = "[PLAN MODE — read-only] Investigate using read_file, list_dir, and search_files. Do NOT attempt to modify anything. When you have a concrete plan, call exit_plan_mode with the plan as markdown (steps, files to change, high-level approach). The user will approve or reject it.\n\n" + input
+		userInput = "[PLAN MODE — read-only] Investigate using read_file, list_dir, and search_files. Do NOT attempt to modify anything. When you have a concrete plan, call exit_plan_mode with the plan as markdown (steps, files to change, high-level approach). The user will approve or reject it.\n\n" + userInput
 	}
 	p.history = append(p.history, provider.Msg{
 		Role:    provider.User,
-		Content: input,
+		Content: userInput,
 	})
 
 	if p.maxSessionTokens > 0 && (p.TotalInput+p.TotalOutput) > p.maxSessionTokens*8/10 {
@@ -363,7 +363,7 @@ func (p *PushPuppet) Run(ctx context.Context, input string) error {
 	}
 
 	rounds := 0
-	done := false
+	finishedNaturally := false
 	for range maxToolRounds {
 		rounds++
 		if p.maxSessionTokens > 0 && (p.TotalInput+p.TotalOutput) >= p.maxSessionTokens {
@@ -454,7 +454,7 @@ func (p *PushPuppet) Run(ctx context.Context, input string) error {
 					Content: content,
 				})
 			}
-			done = true
+			finishedNaturally = true
 			break
 		}
 		if resp.Content != "" {
@@ -586,7 +586,7 @@ func (p *PushPuppet) Run(ctx context.Context, input string) error {
 			}
 		}
 	}
-	if !done {
+	if !finishedNaturally {
 		fmt.Fprintf(p.output, "\n%s\n", p.scheme.Info("limit", fmt.Sprintf("reached %d tool rounds — send another message to continue", maxToolRounds)))
 	}
 

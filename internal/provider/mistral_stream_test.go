@@ -26,8 +26,7 @@ func runMistralStream(t *testing.T, sse string) *Response {
 	return resp
 }
 
-func TestMistralStreamEmptyArgsToolNotDropped(t *testing.T) {
-	sse := `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"list_dir","arguments":""}}]}}]}
+func TestMistralStreamEmptyArgsToolNotDropped(t *testing.T) {		sse := `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"list_dir","arguments":""}}]}}]}
 data: [DONE]
 `
 	resp := runMistralStream(t, sse)
