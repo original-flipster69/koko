@@ -40,7 +40,7 @@ var DefaultDenyPatterns = []string{
 	`\bdd\s+if=/dev/`,
 }
 
-func NewCommandPolicy(allow, deny []string) (*CmdPolicy, error) {
+func NewCommandPolicy(allowlist, deny []string) (*CmdPolicy, error) {
 	if len(deny) == 0 {
 		deny = DefaultDenyPatterns
 	}
@@ -52,16 +52,16 @@ func NewCommandPolicy(allow, deny []string) (*CmdPolicy, error) {
 		}
 		compiled = append(compiled, re)
 	}
-	allowed := make(map[string]bool, len(allow))
-	for _, a := range allow {
+	allowed := make(map[string]bool, len(allowlist))
+	for _, a := range allowlist {
 		allowed[a] = true
 	}
 	return &CmdPolicy{
-		Allowlist:     allow,
+		Allowlist:     allowlist,
 		DenyPatterns:  deny,
 		denyCompiled:  compiled,
 		allowedParsed: allowed,
-		requireAllow:  len(allow) > 0,
+		requireAllow:  len(allowlist) > 0,
 	}, nil
 }
 

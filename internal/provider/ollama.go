@@ -53,21 +53,21 @@ func toOllamaMsgs(messages []Msg) []ollamaMsg {
 	return out
 }
 
-func (o *ollama) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, onDelta func(StreamDelta)) (*Response, error) {
-	req := ollamaReq{
+func (o *ollama) ChatStream(ctx context.Context, messages []Msg, tools []ToolDef, onDelta func(StreamDelta)) (*Response, error) {
+	reqBody := ollamaReq{
 		Model:     o.model,
-		Messages:  toOllamaMsgs(msgs),
+		Messages:  toOllamaMsgs(messages),
 		Stream:    true,
 		KeepAlive: ollamaKeepAlive,
 		Think:     string(o.effort),
 	}
 	if len(tools) > 0 {
-		req.Tools = toOllama(tools)
-		req.Stream = false
+		reqBody.Tools = toOllama(tools)
+		reqBody.Stream = false
 		slog.Debug("ollama: tools present, falling back to non-streaming request")
 	}
 
-	resp, err := sendReq(ctx, o.client, o.baseURL+"/api/chat", req, nil)
+	resp, err := sendReq(ctx, o.client, o.baseURL+"/api/chat", reqBody, nil)
 	if err != nil {
 		return nil, fmt.Errorf("ollama (is it running?): %w", err)
 	}
@@ -125,25 +125,25 @@ func (o *ollama) parseNonStreamingResponse(body io.Reader, onDelta func(StreamDe
 		return nil, fmt.Errorf("reading response: %w", err)
 	}
 
-	var resp ollamaResp
-	if err := json.Unmarshal(respBody, &resp); err != nil {
+	var ollamaResp ollamaResp
+	if err := json.Unmarshal(respBody, &ollamaResp); err != nil {
 		return nil, fmt.Errorf("parsing response: %w", err)
 	}
 
 	result := &Response{
-		Content: resp.Message.Content,
+		Content: ollamaResp.Message.Content,
 		Usage: Usg{
-			InputTokens:  resp.PromptEvalCount,
-			OutputTokens: resp.EvalCount,
+			InputTokens:  ollamaResp.PromptEvalCount,
+			OutputTokens: ollamaResp.EvalCount,
 		},
-		StopReason: resp.DoneReason,
+		StopReason: ollamaResp.DoneReason,
 	}
 
-	if resp.Message.Content != "" && onDelta != nil {
-		onDelta(StreamDelta{Text: resp.Message.Content})
+	if ollamaResp.Message.Content != "" && onDelta != nil {
+		onDelta(StreamDelta{Text: ollamaResp.Message.Content})
 	}
 
-	for _, tc := range resp.Message.ToolCalls {
+	for _, tc := range ollamaResp.Message.ToolCalls {
 		args := coerceArgs(tc.Function.Arguments)
 		result.ToolCalls = append(result.ToolCalls, ToolCall{
 			Name: tc.Function.Name,

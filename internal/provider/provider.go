@@ -195,7 +195,7 @@ func BoolParam(desc string, def *bool) Property {
 	return Property{Type: "boolean", Description: desc, Default: def}
 }
 
-func sendReq(ctx context.Context, client *http.Client, url string, body any, hdrs map[string]string) (*http.Response, error) {
+func sendReq(ctx context.Context, client *http.Client, url string, body any, headers map[string]string) (*http.Response, error) {
 	bodyBytes, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("marshaling request: %w", err)
@@ -205,7 +205,7 @@ func sendReq(ctx context.Context, client *http.Client, url string, body any, hdr
 		return nil, fmt.Errorf("creating request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	for k, v := range hdrs {
+	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
 	req.GetBody = func() (io.ReadCloser, error) {

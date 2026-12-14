@@ -152,25 +152,25 @@ var privacyBox = lipgloss.NewStyle().
 	Padding(0, 1).
 	Width(74)
 
-func PrivacyWarning(prov string) string {
-	if prov == "ollama" {
+func PrivacyWarning(providerName string) string {
+	if providerName == "ollama" {
 		return ""
 	}
 	header := fmt.Sprintf("  %s%s⚠️  PRIVACY WARNING%s", Bold, fg(PureOrange), Reset)
-	body := fmt.Sprintf("anything you send is processed by a remote provider (%s) and may or may not be retained and used by it (transparently or undisclosed). Avoid sharing secrets or sensitive data in any case and also reconsider if that make you feel uneasy with your intellectual property!", prov)
+	body := fmt.Sprintf("anything you send is processed by a remote provider (%s) and may or may not be retained and used by it (transparently or undisclosed). Avoid sharing secrets or sensitive data in any case and also reconsider if that make you feel uneasy with your intellectual property!", providerName)
 	return header + "\n" + privacyBox.Render(body)
 }
 
-func (s Scheme) ColorDiff(d string) string {
-	if d == "" {
+func (s Scheme) ColorDiff(diffText string) string {
+	if diffText == "" {
 		return ""
 	}
 	var out strings.Builder
 	var oldLine, newLine int
 	var path string
-	hdr := false
+	headerPrinted := false
 
-	for _, line := range strings.Split(d, "\n") {
+	for _, line := range strings.Split(diffText, "\n") {
 		switch {
 		case strings.HasPrefix(line, "--- a/"):
 			path = strings.TrimPrefix(line, "--- a/")
@@ -179,9 +179,9 @@ func (s Scheme) ColorDiff(d string) string {
 			if p := strings.TrimPrefix(line, "+++ b/"); p != "" {
 				path = p
 			}
-			if !hdr {
+			if !headerPrinted {
 				out.WriteString(fmt.Sprintf("  %s%s╭─ %s%s\n", Bold, s.Primary, path, Reset))
-				hdr = true
+				headerPrinted = true
 			}
 			continue
 		case strings.HasPrefix(line, "@@"):
@@ -226,7 +226,7 @@ func (s Scheme) ColorDiff(d string) string {
 		}
 	}
 
-	if hdr {
+	if headerPrinted {
 		out.WriteString(fmt.Sprintf("  %s╰─%s\n", s.Primary, Reset))
 	}
 	return out.String()

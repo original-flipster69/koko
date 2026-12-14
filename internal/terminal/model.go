@@ -15,7 +15,7 @@ import (
 	"github.com/original-flipster69/koko/internal/ui"
 )
 
-type ppDoneMsg struct{ err error }
+type pushPuppetDoneMsg struct{ err error }
 type confirmRequestMsg string
 type spinnerTickMsg struct{}
 type splashTickMsg struct{}
@@ -97,7 +97,7 @@ type model struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	runCancel  context.CancelFunc
-	kdir       string
+	kokoDir    string
 	splashes   []string
 	splashIdx  int
 	splashHit  int
@@ -107,7 +107,7 @@ type model struct {
 	confirmCh      chan bool
 	confirmMode    bool
 	confirmText    string
-	ppBusy         bool
+	pushPuppetBusy bool
 	ready          bool
 	quitting       bool
 	spinnerTick    int
@@ -128,7 +128,7 @@ type model struct {
 
 type CmdHandler func(input string, a *pushpuppet.PushPuppet) (handled bool, prompt string, output string)
 
-func newModel(a *pushpuppet.PushPuppet, ctx context.Context, cancel context.CancelFunc, kdir string, splashes []string, cmdHandler CmdHandler, confirmCh chan bool, known []string, scheme ui.Scheme) model {
+func newModel(a *pushpuppet.PushPuppet, ctx context.Context, cancel context.CancelFunc, kokoDir string, splashes []string, cmdHandler CmdHandler, confirmCh chan bool, knownCommands []string, scheme ui.Scheme) model {
 	ta := textarea.New()
 	ta.Placeholder = "ask koko anything... (alt+enter or ctrl+j for newline)"
 	ta.Focus()
@@ -139,9 +139,9 @@ func newModel(a *pushpuppet.PushPuppet, ctx context.Context, cancel context.Canc
 	ta.Prompt = ""
 	ta.KeyMap.InsertNewline.SetKeys("alt+enter", "ctrl+j", "shift+enter")
 
-	knownMap := make(map[string]bool, len(known))
-	for _, name := range known {
-		knownMap[name] = true
+	known := make(map[string]bool, len(knownCommands))
+	for _, name := range knownCommands {
+		known[name] = true
 	}
 
 	m := model{
@@ -150,10 +150,10 @@ func newModel(a *pushpuppet.PushPuppet, ctx context.Context, cancel context.Canc
 		pushPuppet: a,
 		ctx:        ctx,
 		cancel:     cancel,
-		kdir:       kdir,
+		kokoDir:    kokoDir,
 		splashes:   splashes,
 		confirmCh:  confirmCh,
-		cmdHandler: cmdHandler, knownCommands: knownMap,
+		cmdHandler: cmdHandler, knownCommands: known,
 		scheme:       scheme,
 		effortLabel:  a.Effort().String(),
 		planModeOn:   a.PlanMode(),
@@ -215,11 +215,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.Type {
 		case tea.KeyCtrlC:
-			if m.ppBusy {
+			if m.pushPuppetBusy {
 				if m.runCancel != nil {
 					m.runCancel()
 				}
-				m.ppBusy = false
+				m.pushPuppetBusy = false
 				m.appendOutput(fmt.Sprintf("\n%s%sinterrupted%s\n", ui.Dim, m.scheme.Muted, ui.Reset))
 				return m, nil
 			}
@@ -241,7 +241,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 
-			if m.ppBusy {
+			if m.pushPuppetBusy {
 				return m, nil
 			}
 
@@ -292,7 +292,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 
-			m.ppBusy = true
+			m.pushPuppetBusy = true
 			m.spinnerTick = 0
 			m.spinnerLabel = m.pushPuppet.ThinkingVerb()
 			runCtx, runCancel := context.WithCancel(m.ctx)
@@ -302,13 +302,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				func() tea.Msg {
 					err := m.pushPuppet.Run(runCtx, runInput)
 					runCancel()
-					return ppDoneMsg{err: err}
+					return pushPuppetDoneMsg{err: err}
 				},
 				spinnerTickCmd(0),
 			)
 		}
 	case spinnerTickMsg:
-		if m.ppBusy {
+		if m.pushPuppetBusy {
 			m.spinnerTick++
 			cmds = append(cmds, spinnerTickCmd(m.spinnerTick))
 		}
@@ -358,14 +358,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case ppDoneMsg:
-		m.ppBusy = false
+	case pushPuppetDoneMsg:
+		m.pushPuppetBusy = false
 		if msg.err != nil {
 			m.appendOutput("\n" + m.scheme.Error(msg.err.Error()) + "\n")
 		} else {
 			m.appendOutput(m.scheme.TokenStats(m.pushPuppet.TotalInput, m.pushPuppet.TotalOutput) + "\n")
 		}
-		_ = m.pushPuppet.SaveSession(m.kdir)
+		_ = m.pushPuppet.SaveSession(m.kokoDir)
 		return m, nil
 
 	case confirmRequestMsg:
@@ -520,7 +520,7 @@ func (m model) View() string {
 	}
 
 	var statusLine string
-	if m.ppBusy {
+	if m.pushPuppetBusy {
 		statusLine = fmt.Sprintf("  %s", m.spinnerView())
 	}
 

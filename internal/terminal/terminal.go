@@ -11,10 +11,10 @@ import (
 
 func Run(
 	l *pushpuppet.PushPuppet,
-	kdir string,
+	kokoDir string,
 	splashes []string,
 	slashHandler CmdHandler,
-	known []string,
+	knownCommands []string,
 	scheme ui.Scheme,
 ) error {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -33,7 +33,7 @@ func Run(
 	})
 	l.SetSuppressSpinner(true)
 
-	m := newModel(l, ctx, cancel, kdir, splashes, slashHandler, confirmCh, known, scheme)
+	m := newModel(l, ctx, cancel, kokoDir, splashes, slashHandler, confirmCh, knownCommands, scheme)
 
 	p := tea.NewProgram(m, tea.WithAltScreen())
 	w.program = p

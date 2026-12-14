@@ -14,14 +14,14 @@ const (
 	maxBackoff  = 60 * time.Second
 )
 
-func withRetry(ctx context.Context, client *http.Client, req *http.Request, maxAtt int) (*http.Response, error) {
+func withRetry(ctx context.Context, client *http.Client, req *http.Request, maxAttempts int) (*http.Response, error) {
 	var lastErr error
 	var lastStatus int
 	var nextWait time.Duration
 
 	getBody := req.GetBody
 
-	for attempt := 0; attempt < maxAtt; attempt++ {
+	for attempt := 0; attempt < maxAttempts; attempt++ {
 		if attempt > 0 {
 			if getBody != nil {
 				body, err := getBody()
@@ -63,7 +63,7 @@ func withRetry(ctx context.Context, client *http.Client, req *http.Request, maxA
 	if lastErr != nil {
 		return nil, lastErr
 	}
-	return nil, fmt.Errorf("request failed after %d attempts (last status: %d)", maxAtt, lastStatus)
+	return nil, fmt.Errorf("request failed after %d attempts (last status: %d)", maxAttempts, lastStatus)
 }
 
 func isRetryStatus(code int) bool {

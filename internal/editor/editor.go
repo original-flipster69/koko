@@ -113,19 +113,19 @@ func (e *Editor) saveUndo(path sandbox.ValidPath) {
 
 func (e *Editor) readBytes(path sandbox.ValidPath) (string, error) {
 	resolved := string(path)
-	f, err := os.OpenFile(resolved, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	file, err := os.OpenFile(resolved, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return "", fmt.Errorf("reading file: %w", err)
 	}
-	defer f.Close()
-	info, err := f.Stat()
+	defer file.Close()
+	info, err := file.Stat()
 	if err != nil {
 		return "", fmt.Errorf("stat: %w", err)
 	}
 	if info.Size() > e.sandbox.MaxFileSize() {
 		return "", fmt.Errorf("file %q exceeds max size (%d bytes)", resolved, e.sandbox.MaxFileSize())
 	}
-	data, err := io.ReadAll(f)
+	data, err := io.ReadAll(file)
 	if err != nil {
 		return "", fmt.Errorf("reading file: %w", err)
 	}
@@ -156,7 +156,8 @@ func (e *Editor) writeBytes(path sandbox.ValidPath, content string) error {
 		file.Close()
 		return fmt.Errorf("writing file: %w", err)
 	}
-	if err := file.Close(); err != nil {		return fmt.Errorf("writing file: %w", err)
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("writing file: %w", err)
 	}
 	if !existed {
 		return os.Chmod(resolved, 0640)
@@ -181,19 +182,19 @@ func (e *Editor) ReadImg(path sandbox.ValidPath) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("%q is not a supported image format", path)
 	}
 	resolved := string(path)
-	f, err := os.OpenFile(resolved, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	file, err := os.OpenFile(resolved, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, "", fmt.Errorf("reading image: %w", err)
 	}
-	defer f.Close()
-	info, err := f.Stat()
+	defer file.Close()
+	info, err := file.Stat()
 	if err != nil {
 		return nil, "", fmt.Errorf("stat: %w", err)
 	}
 	if info.Size() > e.sandbox.MaxFileSize() {
 		return nil, "", fmt.Errorf("image %q exceeds max size (%d bytes)", resolved, e.sandbox.MaxFileSize())
 	}
-	data, err := io.ReadAll(f)
+	data, err := io.ReadAll(file)
 	if err != nil {
 		return nil, "", fmt.Errorf("reading image: %w", err)
 	}
@@ -275,8 +276,8 @@ func (e *Editor) Replace(path sandbox.ValidPath, oldText, newText string) (befor
 	return "", "", fmt.Errorf("old_text not found in %s — the string you passed does not appear anywhere in the file. old_text must match the file byte-for-byte including whitespace, punctuation, and line breaks. Current file content follows so you can copy the exact text:\n---\n%s\n---", path, previewForError(content))
 }
 
-func trimmedLineMatch(content, old string) (int, int, int, bool) {
-	rawOld := strings.Split(old, "\n")
+func trimmedLineMatch(content, oldText string) (int, int, int, bool) {
+	rawOld := strings.Split(oldText, "\n")
 	oldLines := make([]string, 0, len(rawOld))
 	for _, l := range rawOld {
 		oldLines = append(oldLines, strings.TrimSpace(l))
@@ -329,14 +330,14 @@ func trimmedLineMatch(content, old string) (int, int, int, bool) {
 	return start, end, 1, true
 }
 
-func fuzzyWhitespaceMatch(content, old string) (int, int, int, bool) {
-	if strings.TrimSpace(old) == "" {
+func fuzzyWhitespaceMatch(content, oldText string) (int, int, int, bool) {
+	if strings.TrimSpace(oldText) == "" {
 		return 0, 0, 0, false
 	}
 	var b strings.Builder
 	inWS := false
 	hasWS := false
-	for _, r := range old {
+	for _, r := range oldText {
 		if r == ' ' || r == '\t' || r == '\n' || r == '\r' {
 			if !inWS {
 				b.WriteString(`\s+`)
