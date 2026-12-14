@@ -331,7 +331,7 @@ func (p *PushPuppet) measureTokens(ctx context.Context) int {
 }
 
 const (
-	maxToolRounds       = 50
+	maxToolRounds       = 75
 	maxSessionToolCalls = 1000
 
 	searchTimeout         = 30 * time.Second
@@ -344,15 +344,15 @@ const (
 	execMaxCapture  = 64 * 1024
 )
 
-func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
+func (p *PushPuppet) Run(ctx context.Context, input string) error {
 	p.mu.Lock()
-	slog.Info("user input received", "length", len(userInput), "plan_mode", p.planMode)
+	slog.Info("user input received", "length", len(input), "plan_mode", p.planMode)
 	if p.planMode {
-		userInput = "[PLAN MODE — read-only] Investigate using read_file, list_dir, and search_files. Do NOT attempt to modify anything. When you have a concrete plan, call exit_plan_mode with the plan as markdown (steps, files to change, high-level approach). The user will approve or reject it.\n\n" + userInput
+		input = "[PLAN MODE — read-only] Investigate using read_file, list_dir, and search_files. Do NOT attempt to modify anything. When you have a concrete plan, call exit_plan_mode with the plan as markdown (steps, files to change, high-level approach). The user will approve or reject it.\n\n" + input
 	}
 	p.history = append(p.history, provider.Msg{
 		Role:    provider.User,
-		Content: userInput,
+		Content: input,
 	})
 
 	if p.maxSessionTokens > 0 && (p.TotalInput+p.TotalOutput) > p.maxSessionTokens*8/10 {
@@ -363,7 +363,7 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 	}
 
 	rounds := 0
-	finishedNaturally := false
+	done := false
 	for range maxToolRounds {
 		rounds++
 		if p.maxSessionTokens > 0 && (p.TotalInput+p.TotalOutput) >= p.maxSessionTokens {
@@ -377,9 +377,9 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 			spinner = ui.NewLabeledSpinner(p.ThinkingVerb(), p.scheme)
 			spinner.Start()
 		}
-		firstDelta := true
+		first := true
 		md := ui.NewMarkdownStream(p.scheme)
-		activeTools := slices.Clone(p.tools)
+		active := slices.Clone(p.tools)
 		if p.planMode {
 			filtered := make([]provider.ToolDef, 0, len(p.tools))
 			for _, t := range p.tools {
@@ -387,9 +387,9 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 					filtered = append(filtered, t)
 				}
 			}
-			activeTools = filtered
+			active = filtered
 		} else {
-			activeTools = slices.DeleteFunc(activeTools, func(def provider.ToolDef) bool {
+			active = slices.DeleteFunc(active, func(def provider.ToolDef) bool {
 				return def.Name == "exit_plan_mode"
 			})
 		}
@@ -398,18 +398,18 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 			outbound = f(outbound)
 		}
 		resp, err := func() (*provider.Response, error) {
-			streamCtx := ctx
+			sctx := ctx
 			if p.streamTimeout > 0 {
 				var cancel context.CancelFunc
-				streamCtx, cancel = context.WithTimeout(ctx, p.streamTimeout)
+				sctx, cancel = context.WithTimeout(ctx, p.streamTimeout)
 				defer cancel()
 			}
-			return p.provider.ChatStream(streamCtx, outbound, activeTools, func(delta provider.StreamDelta) {
-				if firstDelta {
+			return p.provider.ChatStream(sctx, outbound, active, func(delta provider.StreamDelta) {
+				if first {
 					if spinner != nil {
 						spinner.Stop()
 					}
-					firstDelta = false
+					first = false
 				}
 				if delta.Text != "" {
 					fmt.Fprint(p.output, md.Write(delta.Text))
@@ -454,52 +454,52 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 					Content: content,
 				})
 			}
-			finishedNaturally = true
+			done = true
 			break
 		}
 		if resp.Content != "" {
 			fmt.Fprintln(p.output)
 		}
 
-		assistantContent := resp.Content
-		if len(assistantContent) > maxToolResultSize*4 {
-			assistantContent = assistantContent[:maxToolResultSize*4] + "\n...(response truncated)"
+		asst := resp.Content
+		if len(asst) > maxToolResultSize*4 {
+			asst = asst[:maxToolResultSize*4] + "\n...(response truncated)"
 		}
 
 		p.history = append(p.history, provider.Msg{
 			Role:      provider.Assistant,
-			Content:   assistantContent,
+			Content:   asst,
 			ToolCalls: toolCalls,
 		})
 
 		edited := false
 		toolMsgs := make([]provider.Msg, 0, len(toolCalls))
 
-		var parallelTools []provider.ToolCall
-		var sequentialTools []provider.ToolCall
+		var par []provider.ToolCall
+		var seq []provider.ToolCall
 		for _, tc := range toolCalls {
 			if t, ok := toolsByName[tc.Name]; ok && t.ReadOnly {
-				parallelTools = append(parallelTools, tc)
+				par = append(par, tc)
 			} else {
-				sequentialTools = append(sequentialTools, tc)
+				seq = append(seq, tc)
 			}
 		}
 
-		var parallelResults []struct {
+		var parRes []struct {
 			tc     provider.ToolCall
 			result string
 		}
 		var wg sync.WaitGroup
-		parallelResults = make([]struct {
+		parRes = make([]struct {
 			tc     provider.ToolCall
 			result string
-		}, len(parallelTools))
+		}, len(par))
 
-		for i, tc := range parallelTools {
+		for i, tc := range par {
 			wg.Add(1)
 			go func(idx int, toolCall provider.ToolCall) {
 				defer wg.Done()
-				parallelResults[idx] = struct {
+				parRes[idx] = struct {
 					tc     provider.ToolCall
 					result string
 				}{
@@ -510,7 +510,7 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 		}
 		wg.Wait()
 
-		for _, pr := range parallelResults {
+		for _, pr := range parRes {
 			tc := pr.tc
 			result := pr.result
 			isError := strings.HasPrefix(result, "error:")
@@ -538,7 +538,7 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 			})
 		}
 
-		for _, tc := range sequentialTools {
+		for _, tc := range seq {
 			slog.Info("executing tool", "tool", tc.Name)
 			p.toolCallCount++
 			quiet := toolQuiet(tc.Name)
@@ -586,7 +586,7 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 			}
 		}
 	}
-	if !finishedNaturally {
+	if !done {
 		fmt.Fprintf(p.output, "\n%s\n", p.scheme.Info("limit", fmt.Sprintf("reached %d tool rounds — send another message to continue", maxToolRounds)))
 	}
 
@@ -701,7 +701,7 @@ func (p *PushPuppet) requireArgs(tc provider.ToolCall, keys ...string) error {
 	return fmt.Errorf("HARD FAIL: %s missing required arg(s): %s — reissue with all args (%s)", tc.Name, strings.Join(missing, ", "), strings.Join(keys, ", "))
 }
 
-func (p *PushPuppet) readImg(rawPath string, vp sandbox.ValidPath) string {
+func (p *PushPuppet) readImg(raw string, vp sandbox.ValidPath) string {
 	data, mime, err := p.editor.ReadImg(vp)
 	if err != nil {
 		return fmt.Sprintf("error: %v", err)
@@ -711,7 +711,7 @@ func (p *PushPuppet) readImg(rawPath string, vp sandbox.ValidPath) string {
 		Mime: mime,
 		Data: encoded,
 	})
-	return fmt.Sprintf("[image: %s (%s, %d bytes)]", rawPath, mime, len(data))
+	return fmt.Sprintf("[image: %s (%s, %d bytes)]", raw, mime, len(data))
 }
 
 func (p *PushPuppet) execTool(ctx context.Context, tc provider.ToolCall) string {
@@ -733,13 +733,13 @@ func (p *PushPuppet) readFile(ctx context.Context, tc provider.ToolCall) string 
 	if err := p.requireArgs(tc, "path"); err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
-	rawPath := tc.Args["path"]
-	vp, err := p.sandbox.ValidatePath(rawPath)
+	raw := tc.Args["path"]
+	vp, err := p.sandbox.ValidatePath(raw)
 	if err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
-	if _, ok := sandbox.ImgMimeType(rawPath); ok {
-		return p.readImg(rawPath, vp)
+	if _, ok := sandbox.ImgMimeType(raw); ok {
+		return p.readImg(raw, vp)
 	}
 	content, err := p.editor.Read(vp)
 	if err != nil {
@@ -748,7 +748,7 @@ func (p *PushPuppet) readFile(ctx context.Context, tc provider.ToolCall) string 
 	p.editor.MarkRead(vp, content)
 	redacted, count := privacy.Redact(content)
 	if count > 0 {
-		slog.Warn("privacy redacted", "path", rawPath, "count", count)
+		slog.Warn("privacy redacted", "path", raw, "count", count)
 	}
 	content = redacted
 	lines := strings.Split(content, "\n")
@@ -777,15 +777,15 @@ func (p *PushPuppet) readFile(ctx context.Context, tc provider.ToolCall) string 
 	for i := startLine; i <= endLine; i++ {
 		numbered.WriteString(fmt.Sprintf("%d\t%s\n", i, lines[i-1]))
 	}
-	return fmt.Sprintf("[%s lines %d-%d of %d]\n%s", rawPath, startLine, endLine, len(lines), numbered.String())
+	return fmt.Sprintf("[%s lines %d-%d of %d]\n%s", raw, startLine, endLine, len(lines), numbered.String())
 }
 
 func (p *PushPuppet) writeFile(ctx context.Context, tc provider.ToolCall) string {
 	if err := p.requireArgs(tc, "path"); err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
-	rawPath := tc.Args["path"]
-	vp, err := p.sandbox.ValidatePath(rawPath)
+	raw := tc.Args["path"]
+	vp, err := p.sandbox.ValidatePath(raw)
 	if err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
@@ -796,24 +796,24 @@ func (p *PushPuppet) writeFile(ctx context.Context, tc provider.ToolCall) string
 		}
 		return fmt.Sprintf("error: refusing to write — content contains apparent privacy (%s). Remove or redact them first.", strings.Join(kinds, ", "))
 	}
-	oldContent, _ := p.editor.Read(vp)
+	old, _ := p.editor.Read(vp)
 	overwrite := boolArg(tc.Args["overwrite"])
 	if err := p.editor.Write(vp, tc.Args["content"], overwrite); err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
-	d := diff.Unified(oldContent, tc.Args["content"], rawPath)
+	d := diff.Unified(old, tc.Args["content"], raw)
 	if d != "" {
 		fmt.Fprint(p.output, p.scheme.ColorDiff(d))
 	}
-	return fmt.Sprintf("wrote %s", rawPath)
+	return fmt.Sprintf("wrote %s", raw)
 }
 
 func (p *PushPuppet) replaceInFile(ctx context.Context, tc provider.ToolCall) string {
 	if err := p.requireArgs(tc, "path", "old_text"); err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
-	rawPath := tc.Args["path"]
-	vp, err := p.sandbox.ValidatePath(rawPath)
+	raw := tc.Args["path"]
+	vp, err := p.sandbox.ValidatePath(raw)
 	if err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
@@ -824,30 +824,30 @@ func (p *PushPuppet) replaceInFile(ctx context.Context, tc provider.ToolCall) st
 		}
 		return fmt.Sprintf("error: refusing to replace — new_text contains apparent privacy (%s). Remove or redact them first.", strings.Join(kinds, ", "))
 	}
-	oldContent, newContent, err := p.editor.Replace(vp, tc.Args["old_text"], tc.Args["new_text"])
+	old, new, err := p.editor.Replace(vp, tc.Args["old_text"], tc.Args["new_text"])
 	if err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
-	d := diff.Unified(oldContent, newContent, rawPath)
+	d := diff.Unified(old, new, raw)
 	if d != "" {
 		fmt.Fprint(p.output, p.scheme.ColorDiff(d))
 	}
-	return fmt.Sprintf("updated %s", rawPath)
+	return fmt.Sprintf("updated %s", raw)
 }
 
 func (p *PushPuppet) deleteFile(ctx context.Context, tc provider.ToolCall) string {
 	if err := p.requireArgs(tc, "path"); err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
-	rawPath := tc.Args["path"]
-	vp, err := p.sandbox.ValidatePath(rawPath)
+	raw := tc.Args["path"]
+	vp, err := p.sandbox.ValidatePath(raw)
 	if err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
 	if err := p.editor.Delete(vp); err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
-	return fmt.Sprintf("deleted %s", rawPath)
+	return fmt.Sprintf("deleted %s", raw)
 }
 
 func (p *PushPuppet) renameFile(ctx context.Context, tc provider.ToolCall) string {
@@ -874,8 +874,8 @@ func (p *PushPuppet) listDir(ctx context.Context, tc provider.ToolCall) string {
 	if err := p.requireArgs(tc, "path"); err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
-	rawPath := tc.Args["path"]
-	vp, err := p.sandbox.ValidatePath(rawPath)
+	raw := tc.Args["path"]
+	vp, err := p.sandbox.ValidatePath(raw)
 	if err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
@@ -922,18 +922,18 @@ func (p *PushPuppet) execCmd(ctx context.Context, tc provider.ToolCall) string {
 	if err := p.requireArgs(tc, "command"); err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
-	cmdStr := tc.Args["command"]
+	c := tc.Args["command"]
 	if p.cmdPolicy != nil {
-		if err := p.cmdPolicy.Check(cmdStr); err != nil {
+		if err := p.cmdPolicy.Check(c); err != nil {
 			return fmt.Sprintf("error: %v", err)
 		}
 	}
-	if p.confirm != nil && !p.confirm(cmdStr) {
+	if p.confirm != nil && !p.confirm(c) {
 		return "command denied by user"
 	}
 	cmdCtx, cmdCancel := context.WithTimeout(ctx, execWallTimeout)
 	defer cmdCancel()
-	wrapped := wrapWithUlimit(cmdStr, p.execCPUSecs, p.execMemoryMB, p.execMaxFileMB)
+	wrapped := wrapWithUlimit(c, p.execCPUSecs, p.execMemoryMB, p.execMaxFileMB)
 	cmd := p.sandbox.WrapExec(sandbox.NewExecContext(cmdCtx), wrapped)
 	cmd.Dir = p.sandbox.Root()
 	captured := &boundedBuffer{max: execMaxCapture}
@@ -1050,28 +1050,28 @@ func (p *PushPuppet) searchFiles(ctx context.Context, tc provider.ToolCall) stri
 	if err != nil {
 		return fmt.Sprintf("error: invalid regex %q: %v (use regexp.QuoteMeta-style escaping for literal matches)", pattern, err)
 	}
-	searchRoot := tc.Args["path"]
-	if searchRoot == "" {
-		searchRoot = p.sandbox.Root()
+	root := tc.Args["path"]
+	if root == "" {
+		root = p.sandbox.Root()
 	}
-	if _, err := p.sandbox.ValidatePath(searchRoot); err != nil {
+	if _, err := p.sandbox.ValidatePath(root); err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
-	contextLines := searchContextLines
+	ctxLines := searchContextLines
 	if v := tc.Args["context_lines"]; v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= searchContextLinesMax {
-			contextLines = n
+			ctxLines = n
 		}
 	}
-	globFilter := tc.Args["glob"]
+	glob := tc.Args["glob"]
 
-	searchCtx, searchCancel := context.WithTimeout(ctx, searchTimeout)
-	defer searchCancel()
+	sctx, cancel := context.WithTimeout(ctx, searchTimeout)
+	defer cancel()
 
-	matchCount := 0
+	matches := 0
 	var results strings.Builder
-	_ = filepath.Walk(searchRoot, func(path string, info os.FileInfo, err error) error {
-		if searchCtx.Err() != nil || matchCount >= searchMaxMatches {
+	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if sctx.Err() != nil || matches >= searchMaxMatches {
 			return filepath.SkipAll
 		}
 		if err != nil {
@@ -1096,8 +1096,8 @@ func (p *PushPuppet) searchFiles(ctx context.Context, tc provider.ToolCall) stri
 		if info.Size() > searchMaxFileSize {
 			return nil
 		}
-		if globFilter != "" {
-			if matched, _ := filepath.Match(globFilter, info.Name()); !matched {
+		if glob != "" {
+			if matched, _ := filepath.Match(glob, info.Name()); !matched {
 				return nil
 			}
 		}
@@ -1107,18 +1107,18 @@ func (p *PushPuppet) searchFiles(ctx context.Context, tc provider.ToolCall) stri
 		}
 		lines := strings.Split(string(data), "\n")
 		for i, line := range lines {
-			if matchCount >= searchMaxMatches {
+			if matches >= searchMaxMatches {
 				break
 			}
 			if !re.MatchString(line) {
 				continue
 			}
-			matchCount++
-			start := i - contextLines
+			matches++
+			start := i - ctxLines
 			if start < 0 {
 				start = 0
 			}
-			end := i + contextLines
+			end := i + ctxLines
 			if end >= len(lines) {
 				end = len(lines) - 1
 			}
@@ -1134,18 +1134,18 @@ func (p *PushPuppet) searchFiles(ctx context.Context, tc provider.ToolCall) stri
 		return nil
 	})
 
-	if matchCount == 0 {
-		if searchCtx.Err() != nil {
+	if matches == 0 {
+		if sctx.Err() != nil {
 			return "search timed out"
 		}
 		return fmt.Sprintf("no matches for %q", pattern)
 	}
-	header := fmt.Sprintf("%d matches", matchCount)
-	if matchCount >= searchMaxMatches {
+	header := fmt.Sprintf("%d matches", matches)
+	if matches >= searchMaxMatches {
 		header += " (limit reached, more may exist)"
 	}
-	redactedResults, _ := privacy.Redact(results.String())
-	return fmt.Sprintf("%s:\n%s", header, redactedResults)
+	redacted, _ := privacy.Redact(results.String())
+	return fmt.Sprintf("%s:\n%s", header, redacted)
 }
 
 func (p *PushPuppet) parseInlineToolCalls(content string) []provider.ToolCall {

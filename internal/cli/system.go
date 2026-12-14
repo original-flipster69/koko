@@ -47,8 +47,8 @@ func (e effort) do(opts cmdOpts) string {
 }
 
 type configCmd struct {
-	cfg     *config.Config
-	kokoDir string
+	cfg   *config.Config
+	kdir  string
 }
 
 func (c configCmd) name() string { return "config" }
@@ -67,29 +67,29 @@ func (c configCmd) do(opts cmdOpts) string {
 	b.WriteString(scheme.Info("exec", fmt.Sprintf("%s (%ds cpu, %dMB mem, %dMB file)", c.cfg.Sandbox.Exec.Profile, cpuSec, memMB, fileMB)) + "\n")
 	b.WriteString(scheme.Info("scrub_pii", fmt.Sprintf("%v", c.cfg.Sandbox.ScrubPII)) + "\n")
 	b.WriteString(scheme.Info("verbs", strings.Join(c.cfg.Style.ThinkingVerbs, ", ")) + "\n")
-	b.WriteString(scheme.Info("config", config.Path(c.kokoDir)))
+	b.WriteString(scheme.Info("config", config.Path(c.kdir)))
 	return b.String()
 }
 
-type save struct{ kokoDir string }
+type save struct{ kdir string }
 
 func (s save) name() string { return "save" }
 func (s save) desc() string { return "Save session to disk" }
 func (s save) args() string { return "" }
 func (s save) do(opts cmdOpts) string {
-	if err := opts.a.SaveSession(s.kokoDir); err != nil {
+	if err := opts.a.SaveSession(s.kdir); err != nil {
 		return opts.scheme().Error(fmt.Sprintf("save failed: %v", err))
 	}
 	return opts.scheme().Info("saved", "session written to disk")
 }
 
-type resume struct{ kokoDir string }
+type resume struct{ kdir string }
 
 func (r resume) name() string { return "resume" }
 func (r resume) desc() string { return "Restore saved session" }
 func (r resume) args() string { return "" }
 func (r resume) do(opts cmdOpts) string {
-	if err := opts.a.LoadSession(r.kokoDir); err != nil {
+	if err := opts.a.LoadSession(r.kdir); err != nil {
 		return opts.scheme().Error(fmt.Sprintf("resume failed: %v", err))
 	}
 	return opts.scheme().Info("resumed", fmt.Sprintf("loaded %d messages", opts.a.HistoryLen()))
@@ -130,8 +130,8 @@ func (r reload) do(opts cmdOpts) string {
 }
 
 type cageCmd struct {
-	kokoDir     string
-	sandboxRoot string
+	kdir   string
+	sbRoot string
 }
 
 func (c cageCmd) name() string { return "cage" }
@@ -144,7 +144,7 @@ func (c cageCmd) do(opts cmdOpts) string {
 		return scheme.Error("usage: :cage <username> [dir=PATH] [group=NAME] [os=darwin|linux]")
 	}
 	co := cage.Options{Username: parts[1], GOOS: runtime.GOOS}
-	outDir := c.kokoDir
+	outDir := c.kdir
 	for _, tok := range parts[2:] {
 		k, v, ok := strings.Cut(tok, "=")
 		if !ok || v == "" {
@@ -162,7 +162,7 @@ func (c cageCmd) do(opts cmdOpts) string {
 		}
 	}
 	if !filepath.IsAbs(outDir) {
-		outDir = filepath.Join(c.sandboxRoot, outDir)
+		outDir = filepath.Join(c.sbRoot, outDir)
 	}
 	script, err := cage.Generate(co)
 	if err != nil {

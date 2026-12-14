@@ -49,7 +49,6 @@ func Scan(root string) Stack {
 
 	_, err := os.Stat(filepath.Join(root, ".git"))
 	info.HasGit = err == nil
-
 	for _, m := range markers {
 		if _, err := os.Stat(filepath.Join(root, m.file)); err != nil {
 			continue

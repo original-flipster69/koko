@@ -14,6 +14,6 @@ func ExecDescription() string {
 	return "none (unsupported platform)"
 }
 
-func (s *Sandbox) WrapExec(ctx execContext, shellCmd string) *exec.Cmd {
-	return exec.CommandContext(ctx.Ctx, "sh", "-c", shellCmd)
+func (s *Sandbox) WrapExec(ctx execContext, cmd string) *exec.Cmd {
+	return exec.CommandContext(ctx.Ctx, "sh", "-c", cmd)
 }

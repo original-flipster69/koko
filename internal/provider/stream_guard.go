@@ -32,8 +32,8 @@ func (g *stallGuard) done() {
 	g.timer.Stop()
 }
 
-func streamErr(streamCtx context.Context, scanErr error) error {
-	if cause := context.Cause(streamCtx); cause != nil && !errors.Is(cause, context.Canceled) {
+func streamErr(sctx context.Context, scanErr error) error {
+	if cause := context.Cause(sctx); cause != nil && !errors.Is(cause, context.Canceled) {
 		return cause
 	}
 	return scanErr

@@ -18,9 +18,9 @@ type hunk struct {
 	lines    []string
 }
 
-func Unified(oldText, newText, path string) string {
-	oldLines := splitLines(oldText)
-	newLines := splitLines(newText)
+func Unified(old, new, path string) string {
+	oldLines := splitLines(old)
+	newLines := splitLines(new)
 	lcs := longestCommonSubseq(oldLines, newLines)
 
 	ops := buildOps(oldLines, newLines, lcs)

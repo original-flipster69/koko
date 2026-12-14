@@ -188,7 +188,7 @@ func validToolID(id string) bool {
 }
 
 func (m *mistral) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, onDelta func(StreamDelta)) (*Response, error) {
-	reqBody := mistralReq{
+	req := mistralReq{
 		Model:           m.model,
 		Msgs:            toMistralMsgs(msgs),
 		Stream:          true,
@@ -196,7 +196,7 @@ func (m *mistral) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, o
 		ReasoningEffort: mistralReasoningEffort(m.effort),
 	}
 	for _, t := range tools {
-		reqBody.Tools = append(reqBody.Tools, mistralTool{
+		req.Tools = append(req.Tools, mistralTool{
 			Type: "function",
 			Function: mistralFunc{
 				Name:        t.Name,
@@ -209,7 +209,7 @@ func (m *mistral) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, o
 	streamCtx, guard := newStallGuard(ctx, streamIdleTimeout)
 	defer guard.done()
 
-	resp, err := sendReq(streamCtx, m.client, m.baseURL+"/chat/completions", reqBody, map[string]string{
+	resp, err := sendReq(streamCtx, m.client, m.baseURL+"/chat/completions", req, map[string]string{
 		"Authorization": "Bearer " + m.apiKey,
 		"Accept":        "text/event-stream",
 	})
@@ -226,9 +226,9 @@ func (m *mistral) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, o
 
 	var content strings.Builder
 	var usage Usg
-	var finishReason string
-	var toolAccs []*toolAcc
-	byIndex := make(map[int]*toolAcc)
+	var fin string
+	var accs []*toolAcc
+	byIdx := make(map[int]*toolAcc)
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
@@ -248,7 +248,7 @@ func (m *mistral) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, o
 		}
 		if len(chunk.Choices) > 0 {
 			if chunk.Choices[0].FinishReason != "" {
-				finishReason = chunk.Choices[0].FinishReason
+				fin = chunk.Choices[0].FinishReason
 			}
 			delta := chunk.Choices[0].Delta
 			if delta.Content != "" {
@@ -258,11 +258,11 @@ func (m *mistral) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, o
 				}
 			}
 			for _, tc := range delta.ToolCalls {
-				acc := byIndex[tc.Index]
+				acc := byIdx[tc.Index]
 				if tc.Function.Name != "" || acc == nil {
 					acc = &toolAcc{id: tc.Id, name: tc.Function.Name}
-					toolAccs = append(toolAccs, acc)
-					byIndex[tc.Index] = acc
+					accs = append(accs, acc)
+					byIdx[tc.Index] = acc
 				}
 				if tc.Id != "" {
 					acc.id = tc.Id
@@ -283,9 +283,9 @@ func (m *mistral) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, o
 		return nil, fmt.Errorf("reading stream: %w", streamErr(streamCtx, err))
 	}
 
-	result := &Response{Content: content.String(), Usage: usage, StopReason: finishReason}
+	result := &Response{Content: content.String(), Usage: usage, StopReason: fin}
 
-	for _, acc := range toolAccs {
+	for _, acc := range accs {
 		if acc.name == "" {
 			continue
 		}

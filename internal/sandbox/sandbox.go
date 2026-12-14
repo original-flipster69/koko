@@ -50,18 +50,18 @@ func canonicalize(path string) (string, error) {
 	return resolveSymlinks(abs)
 }
 
-func resolveSymlinks(absPath string) (string, error) {
-	if evaluated, err := filepath.EvalSymlinks(absPath); err == nil {
-		return evaluated, nil
+func resolveSymlinks(abs string) (string, error) {
+	if eval, err := filepath.EvalSymlinks(abs); err == nil {
+		return eval, nil
 	} else if !os.IsNotExist(err) {
 		return "", fmt.Errorf("resolving symlinks: %w", err)
 	}
-	cur := absPath
+	cur := abs
 	var suffix []string
 	for {
 		parent := filepath.Dir(cur)
 		if parent == cur {
-			return absPath, nil
+			return abs, nil
 		}
 		suffix = append([]string{filepath.Base(cur)}, suffix...)
 		cur = parent
@@ -90,18 +90,18 @@ func (s *Sandbox) ValidatePath(path string) (ValidPath, error) {
 		return "", fmt.Errorf("resolving path: %w", err)
 	}
 
-	evaluated, err := resolveSymlinks(resolved)
+	eval, err := resolveSymlinks(resolved)
 	if err != nil {
 		return "", err
 	}
 
 	allowed := false
 	for _, absDir := range s.allowedDirs {
-		if evaluated == absDir {
+		if eval == absDir {
 			allowed = true
 			break
 		}
-		rel, err := filepath.Rel(absDir, evaluated)
+		rel, err := filepath.Rel(absDir, eval)
 		if err != nil {
 			continue
 		}
@@ -114,15 +114,15 @@ func (s *Sandbox) ValidatePath(path string) (ValidPath, error) {
 		return "", fmt.Errorf("path %q is outside allowed directories", path)
 	}
 
-	if seg := protectedSegment(evaluated); seg != "" {
+	if seg := protectedSegment(eval); seg != "" {
 		return "", fmt.Errorf("path %q is inside a %s directory (always denied)", path, seg)
 	}
 
-	if s.isDenied(evaluated) {
+	if s.isDenied(eval) {
 		return "", fmt.Errorf("path %q matches a denied file pattern", path)
 	}
 
-	return ValidPath(evaluated), nil
+	return ValidPath(eval), nil
 }
 
 var protectedDirs = []string{".git", ".koko"}

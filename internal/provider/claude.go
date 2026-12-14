@@ -51,7 +51,7 @@ func (a *claude) SetEffort(e Effort) { a.effort = e }
 func (a *claude) request(msgs []Msg, tools []ToolDef, stream bool) claudeReq {
 	msgs = flattenToolMessages(msgs)
 	var system string
-	var apiMessages []claudeMsg
+	var apiMsgs []claudeMsg
 	for _, m := range msgs {
 		if m.Role == System {
 			system = m.Content
@@ -75,50 +75,50 @@ func (a *claude) request(msgs []Msg, tools []ToolDef, stream bool) claudeReq {
 					"text": m.Content,
 				})
 			}
-			apiMessages = append(apiMessages, claudeMsg{
+			apiMsgs = append(apiMsgs, claudeMsg{
 				Role:    string(m.Role),
 				Content: blocks,
 			})
 		} else {
-			apiMessages = append(apiMessages, claudeMsg{
+			apiMsgs = append(apiMsgs, claudeMsg{
 				Role:    string(m.Role),
 				Content: m.Content,
 			})
 		}
 	}
 
-	reqBody := claudeReq{
+	req := claudeReq{
 		Model:     a.model,
 		MaxTokens: a.maxTokens,
-		Msgs:      apiMessages,
+		Msgs:      apiMsgs,
 		Stream:    stream,
 	}
 	if system != "" {
-		reqBody.System = []map[string]interface{}{
+		req.System = []map[string]interface{}{
 			{"type": "text", "text": system, "cache_control": ephemeral},
 		}
 	}
 	for _, t := range tools {
-		reqBody.Tools = append(reqBody.Tools, claudeTool{
+		req.Tools = append(req.Tools, claudeTool{
 			Name:        t.Name,
 			Description: t.Description,
 			InputSchema: t.Params,
 		})
 	}
 	if a.effort != EffortDefault {
-		reqBody.Thinking = &claudeThinking{Type: "adaptive"}
-		reqBody.OutputConfig = &claudeOutputConfig{Effort: string(a.effort)}
+		req.Thinking = &claudeThinking{Type: "adaptive"}
+		req.OutputConfig = &claudeOutputConfig{Effort: string(a.effort)}
 	}
-	markCacheBreakpoints(&reqBody)
-	return reqBody
+	markCacheBreakpoints(&req)
+	return req
 }
 
-func markCacheBreakpoints(reqBody *claudeReq) {
-	if n := len(reqBody.Tools); n > 0 {
-		reqBody.Tools[n-1].CacheControl = ephemeral
+func markCacheBreakpoints(req *claudeReq) {
+	if n := len(req.Tools); n > 0 {
+		req.Tools[n-1].CacheControl = ephemeral
 	}
-	if n := len(reqBody.Msgs); n > 0 {
-		last := &reqBody.Msgs[n-1]
+	if n := len(req.Msgs); n > 0 {
+		last := &req.Msgs[n-1]
 		switch c := last.Content.(type) {
 		case string:
 			last.Content = []map[string]interface{}{
@@ -167,8 +167,8 @@ func (a *claude) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, on
 	defer resp.Body.Close()
 
 	result := &Response{}
-	var currentToolName string
-	var currentToolInput strings.Builder
+	var toolName string
+	var toolIn strings.Builder
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
@@ -201,8 +201,8 @@ func (a *claude) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, on
 			}
 		case "content_block_start":
 			if event.ContentBlock.Type == "tool_use" {
-				currentToolName = event.ContentBlock.Name
-				currentToolInput.Reset()
+				toolName = event.ContentBlock.Name
+				toolIn.Reset()
 			}
 		case "content_block_delta":
 			if event.Delta.Type == "text_delta" {
@@ -211,23 +211,23 @@ func (a *claude) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, on
 					onDelta(StreamDelta{Text: event.Delta.Text})
 				}
 			} else if event.Delta.Type == "input_json_delta" {
-				currentToolInput.WriteString(event.Delta.PartialJSON)
+				toolIn.WriteString(event.Delta.PartialJSON)
 			}
 		case "content_block_stop":
-			if currentToolName != "" {
+			if toolName != "" {
 				args := make(map[string]string)
-				rawArgs := currentToolInput.String()
+				rawArgs := toolIn.String()
 				var raw map[string]interface{}
 				if err := json.Unmarshal([]byte(rawArgs), &raw); err == nil {
 					args = coerceArgs(raw)
 				} else {
-					slog.Warn("claude stream tool args parse failed", "tool", currentToolName, "raw_len", len(rawArgs), "err", err)
+					slog.Warn("claude stream tool args parse failed", "tool", toolName, "raw_len", len(rawArgs), "err", err)
 				}
 				result.ToolCalls = append(result.ToolCalls, ToolCall{
-					Name: currentToolName,
+					Name: toolName,
 					Args: args,
 				})
-				currentToolName = ""
+				toolName = ""
 			}
 		case "message_delta":
 			if event.Usg.Output > 0 {

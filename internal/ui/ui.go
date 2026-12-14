@@ -152,25 +152,25 @@ var privacyBox = lipgloss.NewStyle().
 	Padding(0, 1).
 	Width(74)
 
-func PrivacyWarning(providerName string) string {
-	if providerName == "ollama" {
+func PrivacyWarning(prov string) string {
+	if prov == "ollama" {
 		return ""
 	}
 	header := fmt.Sprintf("  %s%s⚠️  PRIVACY WARNING%s", Bold, fg(PureOrange), Reset)
-	body := fmt.Sprintf("anything you send is processed by a remote provider (%s) and may or may not be retained and used by it (transparently or undisclosed). Avoid sharing secrets or sensitive data in any case and also reconsider if that make you feel uneasy with your intellectual property!", providerName)
+	body := fmt.Sprintf("anything you send is processed by a remote provider (%s) and may or may not be retained and used by it (transparently or undisclosed). Avoid sharing secrets or sensitive data in any case and also reconsider if that make you feel uneasy with your intellectual property!", prov)
 	return header + "\n" + privacyBox.Render(body)
 }
 
-func (s Scheme) ColorDiff(diffText string) string {
-	if diffText == "" {
+func (s Scheme) ColorDiff(d string) string {
+	if d == "" {
 		return ""
 	}
 	var out strings.Builder
 	var oldLine, newLine int
 	var path string
-	headerPrinted := false
+	hdr := false
 
-	for _, line := range strings.Split(diffText, "\n") {
+	for _, line := range strings.Split(d, "\n") {
 		switch {
 		case strings.HasPrefix(line, "--- a/"):
 			path = strings.TrimPrefix(line, "--- a/")
@@ -179,9 +179,9 @@ func (s Scheme) ColorDiff(diffText string) string {
 			if p := strings.TrimPrefix(line, "+++ b/"); p != "" {
 				path = p
 			}
-			if !headerPrinted {
+			if !hdr {
 				out.WriteString(fmt.Sprintf("  %s%s╭─ %s%s\n", Bold, s.Primary, path, Reset))
-				headerPrinted = true
+				hdr = true
 			}
 			continue
 		case strings.HasPrefix(line, "@@"):
@@ -226,7 +226,7 @@ func (s Scheme) ColorDiff(diffText string) string {
 		}
 	}
 
-	if headerPrinted {
+	if hdr {
 		out.WriteString(fmt.Sprintf("  %s╰─%s\n", s.Primary, Reset))
 	}
 	return out.String()

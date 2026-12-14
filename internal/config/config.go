@@ -134,12 +134,12 @@ const (
 	ConfFile         = "config.toml"
 )
 
-func ProjectConfigPath(sandboxRoot string) string {
-	return filepath.Join(sandboxRoot, ProjectConfigDir, ConfFile)
+func ProjectConfigPath(sbRoot string) string {
+	return filepath.Join(sbRoot, ProjectConfigDir, ConfFile)
 }
 
-func Path(kokoDir string) string {
-	return filepath.Join(kokoDir, ConfFile)
+func Path(kdir string) string {
+	return filepath.Join(kdir, ConfFile)
 }
 
 var languageFiles = []struct {
@@ -159,9 +159,9 @@ var languageFiles = []struct {
 	{".csproj", "csharp"},           // C#
 }
 
-func DetectLanguage(projectRoot string) string {
+func DetectLanguage(projRoot string) string {
 	for _, lf := range languageFiles {
-		path := filepath.Join(projectRoot, lf.file)
+		path := filepath.Join(projRoot, lf.file)
 		if _, err := os.Stat(path); err == nil {
 			return lf.language
 		}
@@ -170,11 +170,11 @@ func DetectLanguage(projectRoot string) string {
 	return ""
 }
 
-func (c *Config) ApplyProjectConfig(sandboxRoot string) ([]string, error) {
-	if sandboxRoot == "" {
+func (c *Config) ApplyProjectConfig(sbRoot string) ([]string, error) {
+	if sbRoot == "" {
 		return nil, nil
 	}
-	path := ProjectConfigPath(sandboxRoot)
+	path := ProjectConfigPath(sbRoot)
 	if _, err := os.Stat(path); err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -208,18 +208,18 @@ func (c *Config) ApplyProjectConfig(sandboxRoot string) ([]string, error) {
 	return applied, nil
 }
 
-func (c *Config) ApplyFlags(provider, model, llmUrl, sandbox string) {
-	if provider != "" {
-		c.Llm.Provider = Provider(provider)
+func (c *Config) ApplyFlags(prov, model, url, sb string) {
+	if prov != "" {
+		c.Llm.Provider = Provider(prov)
 	}
 	if model != "" {
 		c.Llm.Model = model
 	}
-	if llmUrl != "" {
-		c.Llm.Url = llmUrl
+	if url != "" {
+		c.Llm.Url = url
 	}
-	if sandbox != "" {
-		c.Sandbox.Root = sandbox
+	if sb != "" {
+		c.Sandbox.Root = sb
 	}
 }
 
@@ -374,7 +374,7 @@ func apiKeyEnvName(p Provider) string {
 
 type Diff struct {
 	Provider, Model, Verbs, MaxTokens, ScrubPII, ExecLimits, CmdPolicy, Ignore, ColorScheme bool
-	sandboxRoot, sandboxDirs, denyFiles, maxFileSize, SuppressPrivacyWarning                bool
+	sbRoot, sbDirs, denyFiles, maxFileSize, SuppressPrivacyWarning                       bool
 }
 
 // FIXME at some point clearly show old vs new value instead just 'changed'
@@ -391,9 +391,8 @@ func (c *Config) Diff(next *Config) Diff {
 		ExecLimits:             next.Sandbox.Exec.Profile != c.Sandbox.Exec.Profile,
 		CmdPolicy:              !equalStrings(next.Sandbox.Exec.Allow, c.Sandbox.Exec.Allow) || !equalStrings(next.Sandbox.Exec.Deny, c.Sandbox.Exec.Deny),
 		Ignore:                 next.Ignore.Mode != c.Ignore.Mode || !equalStrings(next.Ignore.Files, c.Ignore.Files),
-		ColorScheme:            !equalIntMap(next.Style.ColorScheme, c.Style.ColorScheme),
-		sandboxRoot:            next.Sandbox.Root != c.Sandbox.Root,
-		sandboxDirs:            !equalStrings(next.Sandbox.AdditionalDirs, c.Sandbox.AdditionalDirs),
+		ColorScheme:            !equalIntMap(next.Style.ColorScheme, c.Style.ColorScheme),			sbRoot:                 next.Sandbox.Root != c.Sandbox.Root,
+			sbDirs:                 !equalStrings(next.Sandbox.AdditionalDirs, c.Sandbox.AdditionalDirs),
 		denyFiles:              !equalStrings(next.Sandbox.DenyFiles, c.Sandbox.DenyFiles),
 		maxFileSize:            next.Sandbox.MaxFileSize != c.Sandbox.MaxFileSize,
 		SuppressPrivacyWarning: next.Sandbox.SuppressPrivacyWarning != c.Sandbox.SuppressPrivacyWarning,
@@ -406,8 +405,8 @@ func (d Diff) RestartLabels() []string {
 		on    bool
 		label string
 	}{
-		{d.sandboxRoot, "sandbox root"},
-		{d.sandboxDirs, "additional dirs"},
+		{d.sbRoot, "sandbox root"},
+		{d.sbDirs, "additional dirs"},
 		{d.denyFiles, "deny files"},
 		{d.maxFileSize, "max file size"},
 	} {

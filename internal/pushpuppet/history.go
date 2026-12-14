@@ -41,7 +41,6 @@ func (p *PushPuppet) SaveSession(dir string) error {
 	p.mu.Unlock()
 	return saveSession(dir, snapshot)
 }
-
 func (p *PushPuppet) LoadSession(dir string) error {
 	msgs, err := loadSession(dir)
 	if err != nil {
@@ -185,17 +184,17 @@ func summarizeMessages(msgs []provider.Msg) string {
 	var out strings.Builder
 	out.WriteString(summaryHeader)
 
-	var filesModified []string
-	var filesRead []string
-	var commandsRun []string
-	var errors []string
-	var userRequests []string
+	var modified []string
+	var read []string
+	var cmds []string
+	var errs []string
+	var reqs []string
 
 	for _, m := range msgs {
 		switch m.Role {
 		case provider.User:
 			if strings.HasPrefix(m.Content, "Previous conversation") {
-				extractSummaryFacts(m.Content, &filesModified, &filesRead, &commandsRun, &errors, &userRequests)
+				extractSummaryFacts(m.Content, &modified, &read, &cmds, &errs, &reqs)
 				continue
 			}
 			req := m.Content
@@ -205,28 +204,28 @@ func summarizeMessages(msgs []provider.Msg) string {
 			if len(req) > maxSummarizedRequestLen {
 				req = req[:maxSummarizedRequestLen] + "..."
 			}
-			userRequests = append(userRequests, req)
+			reqs = append(reqs, req)
 		case provider.Assistant:
 			for _, tc := range m.ToolCalls {
 				switch tc.Name {
 				case "write_file", "replace_in_file", "delete_file":
 					if path := tc.Args["path"]; path != "" {
-						filesModified = append(filesModified, path)
+						modified = append(modified, path)
 					}
 				case "rename_file":
 					if path := tc.Args["new_path"]; path != "" {
-						filesModified = append(filesModified, path)
+						modified = append(modified, path)
 					}
 				case "read_file":
 					if path := tc.Args["path"]; path != "" {
-						filesRead = append(filesRead, path)
+						read = append(read, path)
 					}
 				case "exec_command":
 					cmd := tc.Args["command"]
 					if cmd == "" {
 						cmd = "(command)"
 					}
-					commandsRun = append(commandsRun, cmd)
+					cmds = append(cmds, cmd)
 				}
 			}
 		case provider.Tool:
@@ -236,30 +235,30 @@ func summarizeMessages(msgs []provider.Msg) string {
 			}
 			line = strings.TrimSpace(line)
 			if strings.HasPrefix(line, "error:") && len(line) < 200 {
-				errors = append(errors, line)
+				errs = append(errs, line)
 			}
 		}
 	}
 
-	if len(userRequests) > 0 {
+	if len(reqs) > 0 {
 		out.WriteString("User requests:\n")
-		for _, r := range dedupe(userRequests) {
+		for _, r := range dedupe(reqs) {
 			out.WriteString("- " + r + "\n")
 		}
 		out.WriteString("\n")
 	}
-	if len(filesModified) > 0 {
-		out.WriteString("Files modified: " + strings.Join(dedupePaths(filesModified), ", ") + "\n")
+	if len(modified) > 0 {
+		out.WriteString("Files modified: " + strings.Join(dedupePaths(modified), ", ") + "\n")
 	}
-	if len(filesRead) > 0 {
-		out.WriteString("Files read: " + strings.Join(dedupePaths(filesRead), ", ") + "\n")
+	if len(read) > 0 {
+		out.WriteString("Files read: " + strings.Join(dedupePaths(read), ", ") + "\n")
 	}
-	if len(commandsRun) > 0 {
-		out.WriteString("Commands executed: " + strings.Join(dedupe(commandsRun), ", ") + "\n")
+	if len(cmds) > 0 {
+		out.WriteString("Commands executed: " + strings.Join(dedupe(cmds), ", ") + "\n")
 	}
-	if len(errors) > 0 {
+	if len(errs) > 0 {
 		out.WriteString("\nErrors encountered:\n")
-		for _, e := range dedupe(errors) {
+		for _, e := range dedupe(errs) {
 			out.WriteString("- " + e + "\n")
 		}
 	}

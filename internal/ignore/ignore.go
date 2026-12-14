@@ -94,11 +94,11 @@ func compileGlob(g string) (*regexp.Regexp, error) {
 	return regexp.Compile(b.String())
 }
 
-func (m *Matcher) IsIgnored(relPath string, isDir bool) bool {
+func (m *Matcher) IsIgnored(rel string, isDir bool) bool {
 	if m == nil || len(m.patterns) == 0 {
 		return false
 	}
-	rel := filepath.ToSlash(relPath)
+	rel = filepath.ToSlash(rel)
 	name := filepath.Base(rel)
 	ignored := false
 	for _, p := range m.patterns {

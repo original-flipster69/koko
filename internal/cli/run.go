@@ -42,9 +42,9 @@ type Flags struct {
 }
 
 func Run(opts Flags) error {
-	kokoRoot := kokoDir()
+	kdir := kokoDir()
 
-	cfg, err := loadConfig(config.Path(kokoRoot), opts)
+	cfg, err := loadConfig(config.Path(kdir), opts)
 	if err != nil {
 		return err
 	}
@@ -59,7 +59,7 @@ func Run(opts Flags) error {
 		return err
 	}
 
-	cfgPath := config.Path(kokoRoot)
+	cfgPath := config.Path(kdir)
 	scheme, err := ui.DefaultScheme().With(cfg.Style.ColorScheme)
 	if err != nil {
 		return fmt.Errorf("failed to initialize UI scheme: %v", err)
@@ -69,13 +69,13 @@ func Run(opts Flags) error {
 		return fmt.Errorf("aborted: not starting with elevated privileges")
 	}
 
-	playDir := filepath.Join(kokoRoot, playsDir)
-	playsReg, err := plays.Load(playDir)
+	dir := filepath.Join(kdir, playsDir)
+	reg, err := plays.Load(dir)
 	if err != nil {
 		return fmt.Errorf("failed to load plays: %v", err)
 	}
 
-	log, err := os.OpenFile(filepath.Join(kokoRoot, logFile), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	log, err := os.OpenFile(filepath.Join(kdir, logFile), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err == nil {
 		level := slog.LevelInfo
 		switch strings.ToLower(opts.LogLevel) {
@@ -91,18 +91,18 @@ func Run(opts Flags) error {
 	}
 
 	styleSection, err := style.Load(
-		filepath.Join(kokoRoot, style.FileName),
+		filepath.Join(kdir, style.FileName),
 		filepath.Join(cfg.Sandbox.Root, config.ProjectConfigDir, style.FileName),
 	)
 	if err != nil {
 		return err
 	}
 
-	var ignoreMatcher *ignore.Matcher
+	var ig *ignore.Matcher
 	if cfg.Ignore.Mode == config.Custom {
-		ignoreMatcher = ignore.NewFromPatterns(cfg.Ignore.Files)
+		ig = ignore.NewFromPatterns(cfg.Ignore.Files)
 	} else {
-		ignoreMatcher = ignore.LoadGitignore(cfg.Sandbox.Root)
+		ig = ignore.LoadGitignore(cfg.Sandbox.Root)
 	}
 
 	cmdPolicy, err := policy.NewCommandPolicy(cfg.Sandbox.Exec.Allow, cfg.Sandbox.Exec.Deny)
@@ -111,15 +111,15 @@ func Run(opts Flags) error {
 	}
 
 	stack := project.Scan(cfg.Sandbox.Root)
-	projectCtx := stack.Summary()
+	projCtx := stack.Summary()
 	if styleSection != "" {
-		if projectCtx != "" {
-			projectCtx += "\n\n"
+		if projCtx != "" {
+			projCtx += "\n\n"
 		}
-		projectCtx += styleSection
+		projCtx += styleSection
 	}
 
-	verifier := loadVerifier(sb.Root(), kokoRoot, cfg)
+	verifier := loadVerifier(sb.Root(), kdir, cfg)
 
 	var outFilters []pushpuppet.OutboundFilter
 	if cfg.Sandbox.ScrubPII {
@@ -137,10 +137,10 @@ func Run(opts Flags) error {
 	cpuSec, memMB, fileMB := cfg.Sandbox.Exec.Limits()
 	a := pushpuppet.New(llm, sb, os.Stdout, confirm, pushpuppet.Options{
 		CmdPolicy:        cmdPolicy,
-		Ignore:           ignoreMatcher,
+		Ignore:           ig,
 		Scheme:           scheme,
 		Verifier:         verifier,
-		ProjectCtx:       projectCtx,
+		ProjectCtx:       projCtx,
 		ThinkingVerbs:    cfg.Style.ThinkingVerbs,
 		MaxSessionTokens: cfg.Llm.MaxSessionTokens,
 		StreamTimeout:    llmStreamTimeout,
@@ -155,15 +155,15 @@ func Run(opts Flags) error {
 	}
 
 	cmds := make(map[string]command)
-	register(cmds, commandList(sb, playsReg, cfg, kokoRoot, cfgPath, sb.Root(), opts, apply)...)
+	register(cmds, commandList(sb, reg, cfg, kdir, cfgPath, sb.Root(), opts, apply)...)
 	register(cmds, help{cmds})
 
-	knownCommands := make([]string, 0, len(cmds))
+	known := make([]string, 0, len(cmds))
 	for name := range cmds {
-		knownCommands = append(knownCommands, name)
+		known = append(known, name)
 	}
-	for _, p := range playsReg.List() {
-		knownCommands = append(knownCommands, ":"+p.Name)
+	for _, p := range reg.List() {
+		known = append(known, ":"+p.Name)
 	}
 
 	colonHandler := func(input string, a *pushpuppet.PushPuppet) (bool, string, string) {
@@ -177,7 +177,7 @@ func Run(opts Flags) error {
 			return true, "", c.fn(cmdOpts{input: input, a: a})
 		}
 		playName := strings.TrimPrefix(name, ":")
-		if p, ok := playsReg.Get(playName); ok {
+		if p, ok := reg.Get(playName); ok {
 			extra := strings.TrimSpace(strings.TrimPrefix(input, name))
 			prompt := fmt.Sprintf("Run the '%s' play:\n\n%s", p.Name, p.Render(extra))
 			return false, prompt, ""
@@ -185,9 +185,9 @@ func Run(opts Flags) error {
 		return true, "", cur.Error(fmt.Sprintf("unknown command: %s (try :help)", name))
 	}
 
-	projectConfigNote := ""
+	projNote := ""
 	if p := config.ProjectConfigPath(cfg.Sandbox.Root); fileExists(p) {
-		projectConfigNote = ui.Dim + scheme.Muted + "  note: project config applied from " + p + ui.Reset + "\n\n"
+		projNote = ui.Dim + scheme.Muted + "  note: project config applied from " + p + ui.Reset + "\n\n"
 	}
 
 	mascotFrames := ui.MascotFrames(scheme)
@@ -200,11 +200,11 @@ func Run(opts Flags) error {
 		if warning := ui.PrivacyWarning(llm.Name()); !cfg.Sandbox.SuppressPrivacyWarning && warning != "" {
 			splash += warning + "\n\n"
 		}
-		splash += projectConfigNote
+		splash += projNote
 		splashes[i] = splash
 	}
 
-	return terminal.Run(a, kokoRoot, splashes, colonHandler, knownCommands, scheme)
+	return terminal.Run(a, kdir, splashes, colonHandler, known, scheme)
 }
 
 func fileExists(path string) bool {
@@ -297,13 +297,13 @@ func register(cmds map[string]command, list ...cmdDef) {
 // (everything except :help, which is registered separately because it needs the
 // finished command map). name()/desc()/args() ignore the injected deps, so it
 // can be called with zero values purely to enumerate commands.
-func commandList(sb *sandbox.Sandbox, plays *plays.Registry, cfg *config.Config, kokoRoot, cfgPath, sandboxRoot string, flags Flags, apply func(config.Config) (applied, restart []string)) []cmdDef {
+func commandList(sb *sandbox.Sandbox, reg *plays.Registry, cfg *config.Config, kdir, cfgPath, sbRoot string, flags Flags, apply func(config.Config) (applied, restart []string)) []cmdDef {
 	return []cmdDef{
 		koko{}, clear{}, undo{}, tokens{}, compact{}, plan{}, vision{},
 		run{sb},
-		playsCmd{plays},
-		model{}, effort{}, configCmd{cfg, kokoRoot}, save{kokoRoot}, resume{kokoRoot},
-		reload{cfgPath, flags, apply}, cageCmd{kokoRoot, sandboxRoot},
+		playsCmd{reg},
+		model{}, effort{}, configCmd{cfg, kdir}, save{kdir}, resume{kdir},
+		reload{cfgPath, flags, apply}, cageCmd{kdir, sbRoot},
 	}
 }
 
@@ -349,17 +349,17 @@ func confirmElevated(r io.Reader, w io.Writer) bool {
 	return answer == "y" || answer == "yes"
 }
 
-func loadVerifier(projectRoot, kokoRoot string, cfg *config.Config) pushpuppet.Verifier {
-	pipelinePath := filepath.Join(projectRoot, config.ProjectConfigDir, "pipeline.toml")
-	pipeline, err := verify.Load(pipelinePath)
-	pipelineSource := filepath.Join(config.ProjectConfigDir, "pipeline.toml")
+func loadVerifier(projRoot, kdir string, cfg *config.Config) pushpuppet.Verifier {
+	plPath := filepath.Join(projRoot, config.ProjectConfigDir, "pipeline.toml")
+	pl, err := verify.Load(plPath)
+	plSrc := filepath.Join(config.ProjectConfigDir, "pipeline.toml")
 	if err != nil {
 		if !os.IsNotExist(err) {
-			fmt.Fprintf(os.Stderr, "warning: ignoring %s: %v\n", pipelinePath, err)
+			fmt.Fprintf(os.Stderr, "warning: ignoring %s: %v\n", plPath, err)
 		}
-		language := config.DetectLanguage(projectRoot)
-		pipeline, err = loadLanguagePipeline(projectRoot, cfg, kokoRoot)
-		pipelineSource = fmt.Sprintf("language default (%s) from ~/.koko/pipelines/%s.toml", language, language)
+		lang := config.DetectLanguage(projRoot)
+		pl, err = loadLangPipeline(projRoot, cfg, kdir)
+		plSrc = fmt.Sprintf("language default (%s) from ~/.koko/pipelines/%s.toml", lang, lang)
 		if err != nil {
 			if !os.IsNotExist(err) {
 				fmt.Fprintf(os.Stderr, "warning: ignoring language pipeline: %v\n", err)
@@ -368,39 +368,39 @@ func loadVerifier(projectRoot, kokoRoot string, cfg *config.Config) pushpuppet.V
 		}
 	}
 
-	trust := verify.NewTrustStore(kokoRoot)
-	approved, err := trust.Approved(projectRoot, pipeline.Hash)
+	trust := verify.NewTrustStore(kdir)
+	approved, err := trust.Approved(projRoot, pl.Hash)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "warning: cannot read verification trust store: %v\n", err)
 		return nil
 	}
 	if !approved {
-		if !confirmPipeline(os.Stdin, os.Stdout, pipeline.Commands(), pipelineSource) {
+		if !confirmPipeline(os.Stdin, os.Stdout, pl.Commands(), plSrc) {
 			return nil
 		}
-		if err := trust.Approve(projectRoot, pipeline.Hash); err != nil {
+		if err := trust.Approve(projRoot, pl.Hash); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: cannot record pipeline approval: %v\n", err)
 			return nil
 		}
 	}
 
-	return verify.NewTrigger(verify.NewRunner(projectRoot, 0), pipeline)
+	return verify.NewTrigger(verify.NewRunner(projRoot, 0), pl)
 }
 
-func loadLanguagePipeline(projectRoot string, cfg *config.Config, kokoRoot string) (verify.Pipeline, error) {
-	language := config.DetectLanguage(projectRoot)
-	if language == "" {
+func loadLangPipeline(projRoot string, cfg *config.Config, kdir string) (verify.Pipeline, error) {
+	lang := config.DetectLanguage(projRoot)
+	if lang == "" {
 		return verify.Pipeline{}, os.ErrNotExist
 	}
 
-	pipelineDir := filepath.Join(kokoRoot, "pipelines")
-	pipelinePath := filepath.Join(pipelineDir, language+".toml")
+	dir := filepath.Join(kdir, "pipelines")
+	plPath := filepath.Join(dir, lang+".toml")
 
-	return verify.Load(pipelinePath)
+	return verify.Load(plPath)
 }
 
-func confirmPipeline(r io.Reader, w io.Writer, cmds []string, pipelineSource string) bool {
-	fmt.Fprintf(w, "\nThis project defines a verification pipeline (%s).\n", pipelineSource)
+func confirmPipeline(r io.Reader, w io.Writer, cmds []string, plSrc string) bool {
+	fmt.Fprintf(w, "\nThis project defines a verification pipeline (%s).\n", plSrc)
 	fmt.Fprintf(w, "After the agent edits files, koko will run these commands on your machine:\n\n")
 	for _, c := range cmds {
 		fmt.Fprintf(w, "  $ %s\n", c)

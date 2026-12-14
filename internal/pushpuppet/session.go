@@ -13,12 +13,12 @@ type sessionFile struct {
 	History []provider.Msg `json:"history"`
 }
 
-func saveSession(dir string, history []provider.Msg) error {
+func saveSession(dir string, hist []provider.Msg) error {
 	if err := os.MkdirAll(dir, 0750); err != nil {
 		return err
 	}
-	redacted := make([]provider.Msg, len(history))
-	for i, m := range history {
+	redacted := make([]provider.Msg, len(hist))
+	for i, m := range hist {
 		if m.Role == provider.System {
 			redacted[i] = m
 			continue
