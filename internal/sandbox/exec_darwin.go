@@ -20,11 +20,11 @@ func ExecDescription() string {
 	return "none (sandbox-exec not found)"
 }
 
-func (s *Sandbox) WrapExec(ctx execContext, shellCmd string) *exec.Cmd {
+func (s *Sandbox) WrapExec(ctx execContext, cmd string) *exec.Cmd {
 	if !ExecAvailable() {
-		return exec.CommandContext(ctx.Ctx, "sh", "-c", shellCmd)
+		return exec.CommandContext(ctx.Ctx, "sh", "-c", cmd)
 	}
-	kokoDir := filepath.Join(s.root, ".koko")
+	kdir := filepath.Join(s.root, ".koko")
 	profile := fmt.Sprintf(`(version 1)
 (allow default)
 (deny file-write*)
@@ -35,6 +35,6 @@ func (s *Sandbox) WrapExec(ctx execContext, shellCmd string) *exec.Cmd {
 (deny file-write* (subpath %q))
 (deny network*)
 (allow network* (local ip) (remote unix-socket))
-`, s.root, kokoDir, kokoDir)
-	return exec.CommandContext(ctx.Ctx, "sandbox-exec", "-p", profile, "sh", "-c", shellCmd)
+`, s.root, kdir, kdir)
+	return exec.CommandContext(ctx.Ctx, "sandbox-exec", "-p", profile, "sh", "-c", cmd)
 }

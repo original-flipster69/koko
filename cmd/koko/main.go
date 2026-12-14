@@ -20,32 +20,32 @@ func init() {
 }
 
 func main() {
-	provider := flag.String("provider", "", "LLM provider: anthropic, mistral, ollama")
+	prov := flag.String("provider", "", "LLM provider: anthropic, mistral, ollama")
 	model := flag.String("model", "", "Model name to use")
-	llmUrl := flag.String("llm-url", "", "URL for LLM API (useful for local LLMs)")
-	sandbox := flag.String("sandbox", "", "Sandbox root directory (defaults to cwd)")
-	showVersion := flag.Bool("version", false, "Print version and exit")
-	verbose := flag.Bool("verbose", false, "Enable verbose (debug) logging")
-	flag.BoolVar(verbose, "v", false, "Enable verbose (debug) logging")
+	url := flag.String("llm-url", "", "URL for LLM API (useful for local LLMs)")
+	sb := flag.String("sandbox", "", "Sandbox root directory (defaults to cwd)")
+	ver := flag.Bool("version", false, "Print version and exit")
+	v := flag.Bool("verbose", false, "Enable verbose (debug) logging")
+	flag.BoolVar(v, "v", false, "Enable verbose (debug) logging")
 	flag.Parse()
 
-	if *showVersion {
+	if *ver {
 		fmt.Println(version)
 		return
 	}
 
-	logLevel := "info"
-	if *verbose {
-		logLevel = "debug"
+	level := "info"
+	if *v {
+		level = "debug"
 	}
 
 	if err := cli.Run(cli.Flags{
-		Provider: *provider,
+		Provider: *prov,
 		Model:    *model,
-		LlmURL:   *llmUrl,
-		Sandbox:  *sandbox,
+		LlmURL:   *url,
+		Sandbox:  *sb,
 		Version:  version,
-		LogLevel: logLevel,
+		LogLevel: level,
 	}); err != nil {
 		fmt.Fprintln(os.Stderr, ui.DefaultScheme().Error(err.Error()))
 		os.Exit(1)

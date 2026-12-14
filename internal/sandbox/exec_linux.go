@@ -19,9 +19,9 @@ func ExecDescription() string {
 	return "none (bwrap not found)"
 }
 
-func (s *Sandbox) WrapExec(ctx execContext, shellCmd string) *exec.Cmd {
+func (s *Sandbox) WrapExec(ctx execContext, cmd string) *exec.Cmd {
 	if !ExecAvailable() {
-		return exec.CommandContext(ctx.Ctx, "sh", "-c", shellCmd)
+		return exec.CommandContext(ctx.Ctx, "sh", "-c", cmd)
 	}
 	args := []string{
 		"--ro-bind", "/usr", "/usr",
@@ -38,7 +38,7 @@ func (s *Sandbox) WrapExec(ctx execContext, shellCmd string) *exec.Cmd {
 		"--share-net",
 		"--die-with-parent",
 		"--chdir", s.root,
-		"sh", "-c", shellCmd,
+		"sh", "-c", cmd,
 	}
 	return exec.CommandContext(ctx.Ctx, "bwrap", args...)
 }
