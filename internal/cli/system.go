@@ -63,6 +63,7 @@ func (c configCmd) do(opts cmdOpts) string {
 	b.WriteString(scheme.Info("sandbox", c.cfg.Sandbox.Root) + "\n")
 	b.WriteString(scheme.Info("max_tok", fmt.Sprintf("%d", c.cfg.Llm.MaxTokens)) + "\n")
 	b.WriteString(scheme.Info("session", fmt.Sprintf("%d max tokens", c.cfg.Llm.MaxSessionTokens)) + "\n")
+	b.WriteString(scheme.Info("rounds", fmt.Sprintf("%d max tool rounds", c.cfg.Llm.MaxToolRounds)) + "\n")
 	cpuSec, memMB, fileMB := c.cfg.Sandbox.Exec.Limits()
 	b.WriteString(scheme.Info("exec", fmt.Sprintf("%s (%ds cpu, %dMB mem, %dMB file)", c.cfg.Sandbox.Exec.Profile, cpuSec, memMB, fileMB)) + "\n")
 	b.WriteString(scheme.Info("scrub_pii", fmt.Sprintf("%v", c.cfg.Sandbox.ScrubPII)) + "\n")

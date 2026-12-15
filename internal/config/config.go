@@ -41,6 +41,7 @@ type LlmConfig struct {
 	Url              string   `toml:"url"`
 	MaxTokens        int      `toml:"max_tokens"`
 	MaxSessionTokens int      `toml:"max_session_tokens"`
+	MaxToolRounds    int      `toml:"max_tool_rounds"`
 }
 
 type SandboxConfig struct {
@@ -89,6 +90,7 @@ func defaultConf() *Config {
 			Url:              "",
 			MaxTokens:        16384,
 			MaxSessionTokens: 1_000_000,
+			MaxToolRounds:    30,
 		},
 		Sandbox: SandboxConfig{
 			Root: cwd,
@@ -264,6 +266,9 @@ func (l *LlmConfig) Validate() error {
 	if l.MaxSessionTokens < 0 {
 		return fmt.Errorf("llm.max_session_tokens must be non-negative (got %d; use 0 for unlimited)", l.MaxSessionTokens)
 	}
+	if l.MaxToolRounds <= 0 {
+		return fmt.Errorf("llm.max_tool_rounds must be positive (got %d)", l.MaxToolRounds)
+	}
 	if l.Url != "" {
 		if err := validateLlmUrl(l.Url); err != nil {
 			return fmt.Errorf("llm.url: %w", err)
@@ -373,8 +378,8 @@ func apiKeyEnvName(p Provider) string {
 }
 
 type Diff struct {
-	Provider, Model, Verbs, MaxTokens, ScrubPII, ExecLimits, CmdPolicy, Ignore, ColorScheme bool
-	sandboxRoot, sandboxDirs, denyFiles, maxFileSize, SuppressPrivacyWarning                bool
+	Provider, Model, Verbs, MaxTokens, MaxToolRounds, ScrubPII, ExecLimits, CmdPolicy, Ignore, ColorScheme bool
+	sandboxRoot, sandboxDirs, denyFiles, maxFileSize, SuppressPrivacyWarning                            bool
 }
 
 // FIXME at some point clearly show old vs new value instead just 'changed'
@@ -387,6 +392,7 @@ func (c *Config) Diff(next *Config) Diff {
 		Model:                  !providerChanged && next.Llm.Model != c.Llm.Model,
 		Verbs:                  !equalStrings(next.Style.ThinkingVerbs, c.Style.ThinkingVerbs),
 		MaxTokens:              next.Llm.MaxSessionTokens != c.Llm.MaxSessionTokens,
+		MaxToolRounds:          next.Llm.MaxToolRounds != c.Llm.MaxToolRounds,
 		ScrubPII:               next.Sandbox.ScrubPII != c.Sandbox.ScrubPII,
 		ExecLimits:             next.Sandbox.Exec.Profile != c.Sandbox.Exec.Profile,
 		CmdPolicy:              !equalStrings(next.Sandbox.Exec.Allow, c.Sandbox.Exec.Allow) || !equalStrings(next.Sandbox.Exec.Deny, c.Sandbox.Exec.Deny),

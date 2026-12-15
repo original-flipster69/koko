@@ -254,6 +254,7 @@ model = "claude-sonnet-4-20250514"
 url = ""
 max_tokens = 16384
 max_session_tokens = 1000000
+max_tool_rounds = 30
 
 [sandbox]
 root = "/home/user/projects"

@@ -143,6 +143,7 @@ func Run(opts Flags) error {
 		ProjectCtx:       projectCtx,
 		ThinkingVerbs:    cfg.Style.ThinkingVerbs,
 		MaxSessionTokens: cfg.Llm.MaxSessionTokens,
+		MaxToolRounds:    cfg.Llm.MaxToolRounds,
 		StreamTimeout:    llmStreamTimeout,
 		OutboundFilters:  outFilters,
 		ExecCPUSeconds:   cpuSec,
@@ -238,6 +239,11 @@ func applyConfig(cur *config.Config, next config.Config, a *pushpuppet.PushPuppe
 		a.SetMaxSessionTokens(next.Llm.MaxSessionTokens)
 		cur.Llm.MaxSessionTokens = next.Llm.MaxSessionTokens
 		applied = append(applied, "max session tokens")
+	}
+	if d.MaxToolRounds {
+		a.SetMaxToolRounds(next.Llm.MaxToolRounds)
+		cur.Llm.MaxToolRounds = next.Llm.MaxToolRounds
+		applied = append(applied, "max tool rounds")
 	}
 	if d.ScrubPII {
 		var filters []pushpuppet.OutboundFilter

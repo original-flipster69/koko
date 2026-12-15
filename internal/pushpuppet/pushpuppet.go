@@ -47,6 +47,7 @@ type PushPuppet struct {
 	confirm          confirmFunc
 	thinkingVerbs    []string
 	maxSessionTokens int
+	maxToolRounds    int
 	streamTimeout    time.Duration
 	outboundFilters  []OutboundFilter
 	execCPUSecs      int
@@ -103,6 +104,14 @@ func (p *PushPuppet) SetMaxSessionTokens(n int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.maxSessionTokens = n
+}
+
+func (p *PushPuppet) SetMaxToolRounds(n int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if n > 0 {
+		p.maxToolRounds = n
+	}
 }
 
 func (p *PushPuppet) SetProvider(prov provider.Provider) {
@@ -237,6 +246,7 @@ type Options struct {
 	ProjectCtx       string
 	ThinkingVerbs    []string
 	MaxSessionTokens int
+	MaxToolRounds    int
 	StreamTimeout    time.Duration
 	OutboundFilters  []OutboundFilter
 	ExecCPUSeconds   int
@@ -258,6 +268,7 @@ func New(p provider.Provider, sb *sandbox.Sandbox, out io.Writer, confirm confir
 		verifier:         opts.Verifier,
 		thinkingVerbs:    opts.ThinkingVerbs,
 		maxSessionTokens: opts.MaxSessionTokens,
+		maxToolRounds:    opts.MaxToolRounds,
 		streamTimeout:    opts.StreamTimeout,
 		outboundFilters:  opts.OutboundFilters,
 		execCPUSecs:      opts.ExecCPUSeconds,
@@ -331,8 +342,8 @@ func (p *PushPuppet) measureTokens(ctx context.Context) int {
 }
 
 const (
-	maxToolRounds       = 50
-	maxSessionToolCalls = 1000
+	defaultMaxToolRounds = 30
+	maxSessionToolCalls  = 1000
 
 	searchTimeout         = 30 * time.Second
 	searchMaxMatches      = 30
@@ -363,15 +374,26 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 	}
 
 	rounds := 0
+	baseLimit := p.maxToolRounds
+	if baseLimit <= 0 {
+		baseLimit = defaultMaxToolRounds
+	}
+	roundLimit := baseLimit
 	finishedNaturally := false
-	for range maxToolRounds {
-		rounds++
+	for {
 		if p.maxSessionTokens > 0 && (p.TotalInput+p.TotalOutput) >= p.maxSessionTokens {
 			return fmt.Errorf("session token budget exhausted (%d/%d) — start a new session or raise max_session_tokens", p.TotalInput+p.TotalOutput, p.maxSessionTokens)
 		}
 		if p.toolCallCount >= maxSessionToolCalls {
 			return fmt.Errorf("session tool-call ceiling reached (%d) — start a new session", maxSessionToolCalls)
 		}
+		if rounds >= roundLimit {
+			if p.confirm == nil || !p.confirm(fmt.Sprintf("reached %d tool rounds — continue for %d more", roundLimit, baseLimit)) {
+				break
+			}
+			roundLimit += baseLimit
+		}
+		rounds++
 		var spinner *ui.Spinner
 		if !p.suppressSpinner {
 			spinner = ui.NewLabeledSpinner(p.ThinkingVerb(), p.scheme)
@@ -587,7 +609,7 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 		}
 	}
 	if !finishedNaturally {
-		fmt.Fprintf(p.output, "\n%s\n", p.scheme.Info("limit", fmt.Sprintf("reached %d tool rounds — send another message to continue", maxToolRounds)))
+		fmt.Fprintf(p.output, "\n%s\n", p.scheme.Info("limit", fmt.Sprintf("stopped at %d tool rounds — send another message to continue", rounds)))
 	}
 
 	p.mu.Unlock()
