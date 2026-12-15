@@ -26,7 +26,7 @@ builds:
     hooks:
       post:
         - cmd: mv {{ .Path }} {{ .Path }}.exe
-          only: windows
+          if: eq .Os "windows"
 
 archives:
   - id: default
@@ -41,7 +41,7 @@ archives:
     files:
       - LICENSE*
       - README*
-    only: windows
+    if: eq .Os "windows"
 
 checksum:
   name_template: "checksums.txt"
