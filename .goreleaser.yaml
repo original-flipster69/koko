@@ -23,25 +23,17 @@ builds:
       - -trimpath
     ldflags:
       - -s -w -X main.version=v{{.Version}}
-    hooks:
-      post:
-        - cmd: mv {{ .Path }} {{ .Path }}.exe
-          if: eq .Os "windows"
 
 archives:
   - id: default
     name_template: "koko_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
     files:
       - LICENSE*
       - README*
-  - id: windows
-    name_template: "koko_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-    formats: [zip]
-    files:
-      - LICENSE*
-      - README*
-    if: eq .Os "windows"
 
 checksum:
   name_template: "checksums.txt"
