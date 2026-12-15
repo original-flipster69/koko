@@ -54,7 +54,7 @@ Shell commands run through `exec_command` are gated by a regex-based policy:
 
 ### Available Tools
 
-The push puppet has 12 tools, all mediated through the sandbox:
+The push puppet has 9 tools, all mediated through the sandbox:
 
 **Files**
 
@@ -73,14 +73,6 @@ The push puppet has 12 tools, all mediated through the sandbox:
 | Tool | Description |
 |------|-------------|
 | `exec_command` | Run a shell command (policy-gated, requires user confirmation) |
-
-**Memory**
-
-| Tool | Description |
-|------|-------------|
-| `save_memory` | Save a persistent memory across sessions |
-| `delete_memory` | Remove a stored memory |
-| `list_memories` | List all stored memories with bodies |
 
 **Planning**
 
@@ -111,9 +103,25 @@ koko scans the sandbox root for marker files (`go.mod`, `package.json`, `Cargo.t
 
 Every tool invocation is recorded to `~/.koko/audit.jsonl` with timestamp, tool name, arguments, result, and a SHA-256 hash chained to the previous entry. The chain is verified at startup — broken or missing hashes fail loudly.
 
-### Memory
+### Style Files (STYLE.md)
 
-Persistent cross-session memories live at `~/.koko/memories/`. The tool can save (`save_memory`) and delete (`delete_memory`) typed entries (user / feedback / project / reference) that surface as context in future sessions. You can also manage them directly with the `:memories` command — `:memories` lists them, `:memories <name>` reads one, `:memories add <name> <body>` stores a new `project` memory, and `:memories delete <name>` removes one.
+Persistent instructions for the assistant live in plain markdown files that koko reads itself — the LLM never sees them as files, only their content injected into the system prompt:
+
+- **Global:** `~/.koko/STYLE.md` — applies to every session.
+- **Project:** `<sandbox>/.koko/STYLE.md` — applies only when working in that project. The `.koko/` directory is a protected dir, so the agent's file tools cannot read or modify it.
+
+The project file can carry a frontmatter block controlling how the two combine:
+
+```
+---
+mode: append
+---
+```
+
+- `mode: append` (default) — global content first, then project content.
+- `mode: override` — only the project file is injected; the global one is ignored.
+
+Each file body is capped at 16 KB before injection. Edit the files with any editor; changes take effect on the next session start.
 
 ### Plays
 
@@ -162,7 +170,6 @@ As you type, koko recognizes when the current line is a known command or install
 | `:reload` | Reload config from its sources without restarting  |
 | `:plays` | List installed plays                               |
 | `:vision` | List files the LLM can see (after deny & ignore)   |
-| `:memories [<name> \| add <name> <body> \| delete <name>]` | List, read, add, or delete memories                |
 | `:cage <username> [dir=…] [group=…] [os=…]` | Generate a low-privilege user setup script         |
 | `:plan` | Toggle plan mode                                   |
 | `:<play>` | Run a named play (e.g., `:review`)                 |
@@ -297,5 +304,5 @@ koko stores runtime data in `~/.koko/`:
 | `audit.jsonl` | Hash-chained tool invocation log |
 | `koko.log` | Application log (JSON format) |
 | `session.json` | Saved conversation history (redacted) |
-| `memories/` | Persistent cross-session memories |
+| `STYLE.md` | Global persistent instructions (injected into the system prompt) |
 | `plays/` | Markdown playbooks invokable as `:<name>` |
