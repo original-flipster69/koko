@@ -388,10 +388,6 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 			return fmt.Errorf("session tool-call ceiling reached (%d) — start a new session", maxSessionToolCalls)
 		}
 		if rounds >= roundLimit {
-			// Soft cap: offer continuation through the same confirm dialog
-			// used for exec_command approval instead of a hard cut. Declining
-			// (or no confirm wired up) stops here; the user can send another
-			// message to start fresh rounds.
 			if p.confirm == nil || !p.confirm(fmt.Sprintf("reached %d tool rounds — continue for %d more", roundLimit, baseLimit)) {
 				break
 			}
