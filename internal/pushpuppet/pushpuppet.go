@@ -47,6 +47,7 @@ type PushPuppet struct {
 	confirm          confirmFunc
 	thinkingVerbs    []string
 	maxSessionTokens int
+	maxToolRounds    int
 	streamTimeout    time.Duration
 	outboundFilters  []OutboundFilter
 	execCPUSecs      int
@@ -103,6 +104,14 @@ func (p *PushPuppet) SetMaxSessionTokens(n int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.maxSessionTokens = n
+}
+
+func (p *PushPuppet) SetMaxToolRounds(n int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if n > 0 {
+		p.maxToolRounds = n
+	}
 }
 
 func (p *PushPuppet) SetProvider(prov provider.Provider) {
@@ -237,6 +246,7 @@ type Options struct {
 	ProjectCtx       string
 	ThinkingVerbs    []string
 	MaxSessionTokens int
+	MaxToolRounds    int
 	StreamTimeout    time.Duration
 	OutboundFilters  []OutboundFilter
 	ExecCPUSeconds   int
@@ -258,6 +268,7 @@ func New(p provider.Provider, sb *sandbox.Sandbox, out io.Writer, confirm confir
 		verifier:         opts.Verifier,
 		thinkingVerbs:    opts.ThinkingVerbs,
 		maxSessionTokens: opts.MaxSessionTokens,
+		maxToolRounds:    opts.MaxToolRounds,
 		streamTimeout:    opts.StreamTimeout,
 		outboundFilters:  opts.OutboundFilters,
 		execCPUSecs:      opts.ExecCPUSeconds,
@@ -331,8 +342,8 @@ func (p *PushPuppet) measureTokens(ctx context.Context) int {
 }
 
 const (
-	maxToolRounds       = 50
-	maxSessionToolCalls = 1000
+	defaultMaxToolRounds = 30
+	maxSessionToolCalls  = 1000
 
 	searchTimeout         = 30 * time.Second
 	searchMaxMatches      = 30
@@ -363,7 +374,11 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 	}
 
 	rounds := 0
-	roundLimit := maxToolRounds
+	baseLimit := p.maxToolRounds
+	if baseLimit <= 0 {
+		baseLimit = defaultMaxToolRounds
+	}
+	roundLimit := baseLimit
 	finishedNaturally := false
 	for {
 		if p.maxSessionTokens > 0 && (p.TotalInput+p.TotalOutput) >= p.maxSessionTokens {
@@ -377,10 +392,10 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 			// used for exec_command approval instead of a hard cut. Declining
 			// (or no confirm wired up) stops here; the user can send another
 			// message to start fresh rounds.
-			if p.confirm == nil || !p.confirm(fmt.Sprintf("reached %d tool rounds — continue for %d more", roundLimit, maxToolRounds)) {
+			if p.confirm == nil || !p.confirm(fmt.Sprintf("reached %d tool rounds — continue for %d more", roundLimit, baseLimit)) {
 				break
 			}
-			roundLimit += maxToolRounds
+			roundLimit += baseLimit
 		}
 		rounds++
 		var spinner *ui.Spinner

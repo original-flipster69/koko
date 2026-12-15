@@ -41,7 +41,7 @@ func newTestPuppet(t *testing.T, prov provider.Provider, confirm confirmFunc, ou
 	if err != nil {
 		t.Fatal(err)
 	}
-	pp := New(prov, sb, out, confirm, Options{Scheme: ui.DefaultScheme()})
+	pp := New(prov, sb, out, confirm, Options{Scheme: ui.DefaultScheme(), MaxToolRounds: defaultMaxToolRounds})
 	pp.SetSuppressSpinner(true)
 	return pp
 }
@@ -61,14 +61,14 @@ func TestRunRoundLimitDeclineKeepsHardCut(t *testing.T) {
 	if err := pp.Run(context.Background(), "go"); err != nil {
 		t.Fatal(err)
 	}
-	if prov.calls != maxToolRounds {
-		t.Errorf("declined continuation: got %d rounds, want %d", prov.calls, maxToolRounds)
+	if prov.calls != defaultMaxToolRounds {
+		t.Errorf("declined continuation: got %d rounds, want %d", prov.calls, defaultMaxToolRounds)
 	}
 	if confirmCalls != 1 {
 		t.Errorf("confirm called %d times, want 1", confirmCalls)
 	}
-	if !strings.Contains(out.String(), fmt.Sprintf("stopped at %d tool rounds", maxToolRounds)) {
-		t.Errorf("output should report the stop at %d rounds, got:\n%s", maxToolRounds, out.String())
+	if !strings.Contains(out.String(), fmt.Sprintf("stopped at %d tool rounds", defaultMaxToolRounds)) {
+		t.Errorf("output should report the stop at %d rounds, got:\n%s", defaultMaxToolRounds, out.String())
 	}
 }
 
@@ -84,14 +84,14 @@ func TestRunRoundLimitContinueExtendsRounds(t *testing.T) {
 	if err := pp.Run(context.Background(), "go"); err != nil {
 		t.Fatal(err)
 	}
-	if want := 2 * maxToolRounds; prov.calls != want {
+	if want := 2 * defaultMaxToolRounds; prov.calls != want {
 		t.Errorf("accepted once: got %d rounds, want %d", prov.calls, want)
 	}
 	if confirmCalls != 2 {
 		t.Errorf("confirm called %d times, want 2", confirmCalls)
 	}
-	if !strings.Contains(out.String(), fmt.Sprintf("stopped at %d tool rounds", 2*maxToolRounds)) {
-		t.Errorf("output should report the stop at %d rounds, got:\n%s", 2*maxToolRounds, out.String())
+	if !strings.Contains(out.String(), fmt.Sprintf("stopped at %d tool rounds", 2*defaultMaxToolRounds)) {
+		t.Errorf("output should report the stop at %d rounds, got:\n%s", 2*defaultMaxToolRounds, out.String())
 	}
 }
 
@@ -103,8 +103,8 @@ func TestRunRoundLimitNilConfirmHardCut(t *testing.T) {
 	if err := pp.Run(context.Background(), "go"); err != nil {
 		t.Fatal(err)
 	}
-	if prov.calls != maxToolRounds {
-		t.Errorf("nil confirm: got %d rounds, want %d", prov.calls, maxToolRounds)
+	if prov.calls != defaultMaxToolRounds {
+		t.Errorf("nil confirm: got %d rounds, want %d", prov.calls, defaultMaxToolRounds)
 	}
 }
 
