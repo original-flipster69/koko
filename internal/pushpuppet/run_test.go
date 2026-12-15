@@ -12,8 +12,6 @@ import (
 	"github.com/original-flipster69/koko/internal/ui"
 )
 
-// fakeProvider issues a read-only tool call every round until maxCallsBeforeText
-// is exceeded, then finishes naturally with plain text.
 type fakeProvider struct {
 	calls              int
 	maxCallsBeforeText int
@@ -29,11 +27,11 @@ func (f *fakeProvider) ChatStream(_ context.Context, _ []provider.Msg, _ []provi
 	}, nil
 }
 
-func (f *fakeProvider) Name() string                 { return "fake" }
-func (f *fakeProvider) Model() string                { return "fake-model" }
-func (f *fakeProvider) SetModel(string)              {}
-func (f *fakeProvider) Effort() provider.Effort      { return provider.EffortDefault }
-func (f *fakeProvider) SetEffort(provider.Effort)    {}
+func (f *fakeProvider) Name() string              { return "fake" }
+func (f *fakeProvider) Model() string             { return "fake-model" }
+func (f *fakeProvider) SetModel(string)           {}
+func (f *fakeProvider) Effort() provider.Effort   { return provider.EffortDefault }
+func (f *fakeProvider) SetEffort(provider.Effort) {}
 
 func newTestPuppet(t *testing.T, prov provider.Provider, confirm confirmFunc, out *bytes.Buffer) *PushPuppet {
 	t.Helper()
