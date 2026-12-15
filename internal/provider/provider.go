@@ -252,6 +252,29 @@ func coerceArgs(input map[string]interface{}) map[string]string {
 	return args
 }
 
+// ParseArgs decodes raw tool-call arguments into the map[string]string shape
+// used by handlers. Some models/providers send arguments as a JSON object,
+// others as a string containing that object; both are accepted. A nil or
+// unparseable input yields an empty (non-nil) map so callers fail on missing
+// required args rather than nil-map panics.
+func ParseArgs(raw json.RawMessage) map[string]string {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return map[string]string{}
+	}
+	if trimmed[0] == '"' {
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err == nil {
+			trimmed = bytes.TrimSpace([]byte(s))
+		}
+	}
+	var m map[string]interface{}
+	if err := json.Unmarshal(trimmed, &m); err != nil || m == nil {
+		return map[string]string{}
+	}
+	return coerceArgs(m)
+}
+
 func New(cfg *config.LlmConfig) (Provider, error) {
 	switch cfg.Provider {
 	case config.Anthropic:

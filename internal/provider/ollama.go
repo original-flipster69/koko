@@ -144,7 +144,7 @@ func (o *ollama) parseNonStreamingResponse(body io.Reader, onDelta func(StreamDe
 	}
 
 	for _, tc := range ollamaResp.Message.ToolCalls {
-		args := coerceArgs(tc.Function.Arguments)
+		args := ParseArgs(tc.Function.Arguments)
 		result.ToolCalls = append(result.ToolCalls, ToolCall{
 			Name: tc.Function.Name,
 			Args: args,
@@ -184,8 +184,8 @@ type ollamaToolCall struct {
 }
 
 type ollamaFuncCall struct {
-	Name      string                 `json:"name"`
-	Arguments map[string]interface{} `json:"arguments"`
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
 }
 
 type ollamaTool struct {

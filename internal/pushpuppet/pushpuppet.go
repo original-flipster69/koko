@@ -809,7 +809,7 @@ func (p *PushPuppet) writeFile(ctx context.Context, tc provider.ToolCall) string
 }
 
 func (p *PushPuppet) replaceInFile(ctx context.Context, tc provider.ToolCall) string {
-	if err := p.requireArgs(tc, "path", "old_text"); err != nil {
+	if err := p.requireArgs(tc, "path", "old_text", "new_text"); err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}
 	rawPath := tc.Args["path"]
@@ -1157,12 +1157,12 @@ func (p *PushPuppet) parseInlineToolCalls(content string) []provider.ToolCall {
 		}
 		var tc struct {
 			Tool string            `json:"tool"`
-			Args map[string]string `json:"args"`
+			Args json.RawMessage   `json:"args"`
 		}
 		if err := json.Unmarshal([]byte(trimmed), &tc); err != nil || tc.Tool == "" {
 			continue
 		}
-		calls = append(calls, provider.ToolCall{Name: tc.Tool, Args: tc.Args})
+		calls = append(calls, provider.ToolCall{Name: tc.Tool, Args: provider.ParseArgs(tc.Args)})
 	}
 	return calls
 }
