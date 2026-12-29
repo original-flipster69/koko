@@ -35,7 +35,7 @@ go.work.sum
 .claude/
 .koko/
 /koko
-TASKS.md
-IDEAS.md
+QUEUE.md
+QUEUE.md
 .DS_Store
 tmp/

@@ -80,6 +80,8 @@ detect_platform() {
       exit 1
       ;;
   esac
+
+  echo "Detected platform as: $ARCH $OS"
 }
 
 fetch_latest_tag() {
