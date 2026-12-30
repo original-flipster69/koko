@@ -35,13 +35,13 @@ const (
 )
 
 type LlmConfig struct {
-	Provider         Provider `toml:"provider"`
-	Model            string   `toml:"model"`
-	ApiKey           string   `toml:"-"`
-	Url              string   `toml:"url"`
-	MaxTokens        int      `toml:"max_tokens"`
-	MaxSessionTokens int      `toml:"max_session_tokens"`
-	MaxToolRounds    int      `toml:"max_tool_rounds"`
+	Provider      Provider `toml:"provider"`
+	Model         string   `toml:"model"`
+	ApiKey        string   `toml:"-"`
+	Url           string   `toml:"url"`
+	MaxTokens     int      `toml:"max_tokens"`
+	MaxSessTokens int      `toml:"max_session_tokens"`
+	MaxToolRounds int      `toml:"max_tool_rounds"`
 }
 
 type SandboxConfig struct {
@@ -85,12 +85,12 @@ func defaultConf() *Config {
 	}
 	return &Config{
 		Llm: LlmConfig{
-			Provider:         Mistral,
-			Model:            "mistral-medium-3-5",
-			Url:              "",
-			MaxTokens:        16384,
-			MaxSessionTokens: 1_000_000,
-			MaxToolRounds:    30,
+			Provider:      Mistral,
+			Model:         "mistral-medium-3-5",
+			Url:           "",
+			MaxTokens:     16384,
+			MaxSessTokens: 1_000_000,
+			MaxToolRounds: 30,
 		},
 		Sandbox: SandboxConfig{
 			Root: cwd,
@@ -132,12 +132,12 @@ func Load(path string) (*Config, error) {
 }
 
 const (
-	ProjectConfigDir = ".koko"
-	ConfFile         = "config.toml"
+	ProjConfDir = ".koko"
+	ConfFile    = "config.toml"
 )
 
 func ProjectConfigPath(sandboxRoot string) string {
-	return filepath.Join(sandboxRoot, ProjectConfigDir, ConfFile)
+	return filepath.Join(sandboxRoot, ProjConfDir, ConfFile)
 }
 
 func Path(kokoDir string) string {
@@ -172,7 +172,7 @@ func DetectLanguage(projectRoot string) string {
 	return ""
 }
 
-func (c *Config) ApplyProjectConfig(sandboxRoot string) ([]string, error) {
+func (c *Config) ApplyProjConf(sandboxRoot string) ([]string, error) {
 	if sandboxRoot == "" {
 		return nil, nil
 	}
@@ -263,8 +263,8 @@ func (l *LlmConfig) Validate() error {
 	if l.MaxTokens <= 0 {
 		return fmt.Errorf("llm.max_tokens must be positive (got %d)", l.MaxTokens)
 	}
-	if l.MaxSessionTokens < 0 {
-		return fmt.Errorf("llm.max_session_tokens must be non-negative (got %d; use 0 for unlimited)", l.MaxSessionTokens)
+	if l.MaxSessTokens < 0 {
+		return fmt.Errorf("llm.max_session_tokens must be non-negative (got %d; use 0 for unlimited)", l.MaxSessTokens)
 	}
 	if l.MaxToolRounds <= 0 {
 		return fmt.Errorf("llm.max_tool_rounds must be positive (got %d)", l.MaxToolRounds)
@@ -379,7 +379,7 @@ func apiKeyEnvName(p Provider) string {
 
 type Diff struct {
 	Provider, Model, Verbs, MaxTokens, MaxToolRounds, ScrubPII, ExecLimits, CmdPolicy, Ignore, ColorScheme bool
-	sandboxRoot, sandboxDirs, denyFiles, maxFileSize, SuppressPrivacyWarning                            bool
+	sandboxRoot, sandboxDirs, denyFiles, maxFileSize, SuppressPrivacyWarning                               bool
 }
 
 // FIXME at some point clearly show old vs new value instead just 'changed'
@@ -391,7 +391,7 @@ func (c *Config) Diff(next *Config) Diff {
 		Provider:               providerChanged,
 		Model:                  !providerChanged && next.Llm.Model != c.Llm.Model,
 		Verbs:                  !equalStrings(next.Style.ThinkingVerbs, c.Style.ThinkingVerbs),
-		MaxTokens:              next.Llm.MaxSessionTokens != c.Llm.MaxSessionTokens,
+		MaxTokens:              next.Llm.MaxSessTokens != c.Llm.MaxSessTokens,
 		MaxToolRounds:          next.Llm.MaxToolRounds != c.Llm.MaxToolRounds,
 		ScrubPII:               next.Sandbox.ScrubPII != c.Sandbox.ScrubPII,
 		ExecLimits:             next.Sandbox.Exec.Profile != c.Sandbox.Exec.Profile,

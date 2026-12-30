@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const FileName = "STYLE.md"
+const File = "STYLE.md"
 
 const maxBodyBytes = 16 * 1024
 

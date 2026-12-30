@@ -40,7 +40,7 @@ var DefaultDenyPatterns = []string{
 	`\bdd\s+if=/dev/`,
 }
 
-func NewCommandPolicy(allowlist, deny []string) (*CmdPolicy, error) {
+func NewCmdPolicy(allowlist, deny []string) (*CmdPolicy, error) {
 	if len(deny) == 0 {
 		deny = DefaultDenyPatterns
 	}

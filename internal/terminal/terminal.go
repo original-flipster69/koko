@@ -10,19 +10,19 @@ import (
 )
 
 func Run(
-	l *pushpuppet.PushPuppet,
+	pp *pushpuppet.PushPuppet,
 	kokoDir string,
 	splashes []string,
-	slashHandler CmdHandler,
-	knownCommands []string,
+	colonHandler CmdHandler,
+	knownCmds []string,
 	scheme ui.Scheme,
 ) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	confirmCh := make(chan bool, 1)
 	w := &tuiWriter{atStart: true}
 
-	l.SetOutput(w)
-	l.SetConfirm(func(action string) bool {
+	pp.SetOutput(w)
+	pp.SetConfirm(func(action string) bool {
 		w.program.Send(confirmRequestMsg(action))
 		select {
 		case ok := <-confirmCh:
@@ -31,9 +31,9 @@ func Run(
 			return false
 		}
 	})
-	l.SetSuppressSpinner(true)
+	pp.SetSuppressSpinner(true)
 
-	m := newModel(l, ctx, cancel, kokoDir, splashes, slashHandler, confirmCh, knownCommands, scheme)
+	m := newModel(pp, ctx, cancel, kokoDir, splashes, colonHandler, confirmCh, knownCmds, scheme)
 
 	p := tea.NewProgram(m, tea.WithAltScreen())
 	w.program = p

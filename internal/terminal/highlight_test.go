@@ -12,7 +12,7 @@ func newTestModel(known []string) model {
 		set[n] = true
 	}
 	ta := textarea.New()
-	return model{input: ta, knownCommands: set}
+	return model{input: ta, knownCmds: set}
 }
 
 func TestRecognizedCommand(t *testing.T) {

@@ -100,7 +100,7 @@ func (p *PushPuppet) SetThinkingVerbs(verbs []string) {
 	p.thinkingVerbs = verbs
 }
 
-func (p *PushPuppet) SetMaxSessionTokens(n int) {
+func (p *PushPuppet) SetMaxSessTokens(n int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.maxSessionTokens = n
@@ -1225,8 +1225,8 @@ func (p *PushPuppet) parseInlineToolCalls(content string) []provider.ToolCall {
 			continue
 		}
 		var tc struct {
-			Tool string            `json:"tool"`
-			Args json.RawMessage   `json:"args"`
+			Tool string          `json:"tool"`
+			Args json.RawMessage `json:"args"`
 		}
 		if err := json.Unmarshal([]byte(trimmed), &tc); err != nil || tc.Tool == "" {
 			continue

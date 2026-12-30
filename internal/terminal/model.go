@@ -115,7 +115,7 @@ type model struct {
 	spinnerLabel   string
 
 	cmdHandler      CmdHandler
-	knownCommands   map[string]bool
+	knownCmds       map[string]bool
 	scheme          ui.Scheme
 	effortLabel     string
 	planModeOn      bool
@@ -129,7 +129,7 @@ type model struct {
 
 type CmdHandler func(input string, a *pushpuppet.PushPuppet) (handled bool, prompt string, output string)
 
-func newModel(a *pushpuppet.PushPuppet, ctx context.Context, cancel context.CancelFunc, kokoDir string, splashes []string, cmdHandler CmdHandler, confirmCh chan bool, knownCommands []string, scheme ui.Scheme) model {
+func newModel(pp *pushpuppet.PushPuppet, ctx context.Context, cancel context.CancelFunc, kokoDir string, splashes []string, cmdHandler CmdHandler, confirmCh chan bool, knownCmds []string, scheme ui.Scheme) model {
 	ta := textarea.New()
 	ta.Placeholder = "ask koko anything... (alt+enter or ctrl+j for newline)"
 	ta.Focus()
@@ -140,27 +140,27 @@ func newModel(a *pushpuppet.PushPuppet, ctx context.Context, cancel context.Canc
 	ta.Prompt = ""
 	ta.KeyMap.InsertNewline.SetKeys("alt+enter", "ctrl+j", "shift+enter")
 
-	known := make(map[string]bool, len(knownCommands))
-	for _, name := range knownCommands {
+	known := make(map[string]bool, len(knownCmds))
+	for _, name := range knownCmds {
 		known[name] = true
 	}
 
 	m := model{
 		input:      ta,
 		content:    &strings.Builder{},
-		pushPuppet: a,
+		pushPuppet: pp,
 		ctx:        ctx,
 		cancel:     cancel,
 		kokoDir:    kokoDir,
 		splashes:   splashes,
 		confirmCh:  confirmCh,
-		cmdHandler: cmdHandler, knownCommands: known,
+		cmdHandler: cmdHandler, knownCmds: known,
 		scheme:       scheme,
-		effortLabel:  a.Effort().String(),
-		planModeOn:   a.PlanMode(),
-		providerName: a.ProviderName(),
-		modelName:    a.Model(),
-		statusLabel:  fmt.Sprintf("effort: %s", a.Effort().String()),
+		effortLabel:  pp.Effort().String(),
+		planModeOn:   pp.PlanMode(),
+		providerName: pp.ProviderName(),
+		modelName:    pp.Model(),
+		statusLabel:  fmt.Sprintf("effort: %s", pp.Effort().String()),
 		statusFade:   1.0,
 	}
 	return m
@@ -172,7 +172,7 @@ func (m model) recognizedCommand() (string, bool) {
 		return "", false
 	}
 	name := strings.Fields(in)[0]
-	if m.knownCommands[name] {
+	if m.knownCmds[name] {
 		return name, true
 	}
 	return "", false
