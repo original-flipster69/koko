@@ -17,6 +17,7 @@ type vision struct{}
 func (v vision) name() string { return "vision" }
 func (v vision) desc() string { return "List files visible to the pushpuppet (after deny & ignore)" }
 func (v vision) args() string { return "" }
+func (v vision) group() string { return grpSandbox }
 func (v vision) do(opts cmdOpts) string {
 	scheme := opts.scheme()
 	files, capped, err := visibleFiles(opts.a.Editor(), opts.a.Ignore())

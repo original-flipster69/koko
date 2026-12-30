@@ -13,6 +13,7 @@ type run struct{ sb *sandbox.Sandbox }
 func (r run) name() string { return "run" }
 func (r run) desc() string { return "Run a shell command directly" }
 func (r run) args() string { return "<cmd>" }
+func (r run) group() string { return grpSandbox }
 func (r run) do(opts cmdOpts) string {
 	if len(opts.parts()) < 2 {
 		return opts.scheme().Error("usage: :run <command>")

@@ -7,10 +7,19 @@ import (
 	"github.com/original-flipster69/koko/internal/ui"
 )
 
+const (
+	grpGeneral = "General"
+	grpSession = "Session"
+	grpModel   = "Model & config"
+	grpSandbox = "Sandbox & files"
+	grpPlays   = "Plays"
+)
+
 type cmdDef interface {
 	name() string
 	desc() string
 	args() string
+	group() string
 	do(opts cmdOpts) string
 }
 
@@ -28,7 +37,8 @@ func (c cmdOpts) scheme() ui.Scheme {
 }
 
 type command struct {
-	desc string
-	args string
-	fn   func(opts cmdOpts) string
+	desc  string
+	args  string
+	fn    func(opts cmdOpts) string
+	group string
 }

@@ -19,6 +19,7 @@ type model struct{}
 func (m model) name() string { return "model" }
 func (m model) desc() string { return "Show or switch model" }
 func (m model) args() string { return "[name]" }
+func (m model) group() string { return grpModel }
 func (m model) do(opts cmdOpts) string {
 	parts := opts.parts()
 	if len(parts) < 2 {
@@ -33,6 +34,7 @@ type effort struct{}
 func (e effort) name() string { return "effort" }
 func (e effort) desc() string { return "Show or set reasoning effort" }
 func (e effort) args() string { return "[default|low|medium|high]" }
+func (e effort) group() string { return grpModel }
 func (e effort) do(opts cmdOpts) string {
 	parts := opts.parts()
 	if len(parts) < 2 {
@@ -54,6 +56,7 @@ type configCmd struct {
 func (c configCmd) name() string { return "config" }
 func (c configCmd) desc() string { return "Show active configuration" }
 func (c configCmd) args() string { return "" }
+func (c configCmd) group() string { return grpModel }
 func (c configCmd) do(opts cmdOpts) string {
 	scheme := opts.scheme()
 	var b strings.Builder
@@ -77,6 +80,7 @@ type save struct{ kokoDir string }
 func (s save) name() string { return "save" }
 func (s save) desc() string { return "Save session to disk" }
 func (s save) args() string { return "" }
+func (s save) group() string { return grpSession }
 func (s save) do(opts cmdOpts) string {
 	if err := opts.a.SaveSession(s.kokoDir); err != nil {
 		return opts.scheme().Error(fmt.Sprintf("save failed: %v", err))
@@ -89,6 +93,7 @@ type resume struct{ kokoDir string }
 func (r resume) name() string { return "resume" }
 func (r resume) desc() string { return "Restore saved session" }
 func (r resume) args() string { return "" }
+func (r resume) group() string { return grpSession }
 func (r resume) do(opts cmdOpts) string {
 	if err := opts.a.LoadSession(r.kokoDir); err != nil {
 		return opts.scheme().Error(fmt.Sprintf("resume failed: %v", err))
@@ -105,6 +110,7 @@ type reload struct {
 func (r reload) name() string { return "reload" }
 func (r reload) desc() string { return "Reload config from its sources" }
 func (r reload) args() string { return "" }
+func (r reload) group() string { return grpModel }
 func (r reload) do(opts cmdOpts) string {
 	scheme := opts.scheme()
 	newCfg, err := loadConfig(r.cfgPath, r.opts)
@@ -138,6 +144,7 @@ type cageCmd struct {
 func (c cageCmd) name() string { return "cage" }
 func (c cageCmd) desc() string { return "Generate a low-privilege user setup script" }
 func (c cageCmd) args() string { return "<username> [dir=…] [group=…] [os=darwin|linux]" }
+func (c cageCmd) group() string { return grpSandbox }
 func (c cageCmd) do(opts cmdOpts) string {
 	scheme := opts.scheme()
 	parts := opts.parts()

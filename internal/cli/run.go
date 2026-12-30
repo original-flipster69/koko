@@ -295,7 +295,7 @@ func applyConfig(curr *config.Config, next config.Config, pp *pushpuppet.PushPup
 
 func register(cmds map[string]command, list ...cmdDef) {
 	for _, c := range list {
-		cmds[":"+c.name()] = command{c.desc(), c.args(), c.do}
+		cmds[":"+c.name()] = command{desc: c.desc(), args: c.args(), fn: c.do, group: c.group()}
 	}
 }
 
@@ -305,11 +305,11 @@ func register(cmds map[string]command, list ...cmdDef) {
 // can be called with zero values purely to enumerate commands.
 func commandList(sb *sandbox.Sandbox, plays *plays.Registry, cfg *config.Config, kokoRoot, cfgPath, sandboxRoot string, flags Flags, apply func(config.Config) (applied, restart []string)) []cmdDef {
 	return []cmdDef{
-		koko{}, clear{}, undo{}, tokens{}, compact{}, plan{}, vision{},
-		run{sb},
+		koko{},
+		clear{}, undo{}, tokens{}, compact{}, plan{}, save{kokoRoot}, resume{kokoRoot},
+		model{}, effort{}, configCmd{cfg, kokoRoot}, reload{cfgPath, flags, apply},
+		run{sb}, vision{}, cageCmd{kokoRoot, sandboxRoot},
 		playsCmd{plays},
-		model{}, effort{}, configCmd{cfg, kokoRoot}, save{kokoRoot}, resume{kokoRoot},
-		reload{cfgPath, flags, apply}, cageCmd{kokoRoot, sandboxRoot},
 	}
 }
 
