@@ -226,11 +226,26 @@ func (p *PushPuppet) TogglePlanMode() bool {
 	return p.planMode
 }
 
-func (p *PushPuppet) QueueInput(input string) {
+const MaxQueuedPrompts = 2
+
+func (p *PushPuppet) QueueInput(input string) bool {
 	select {
 	case p.pendingInput <- input:
+		return true
 	default:
-		slog.Warn("pending input queue full, dropping input")
+		return false
+	}
+}
+
+func (p *PushPuppet) TakeQueued() []string {
+	var out []string
+	for {
+		select {
+		case in := <-p.pendingInput:
+			out = append(out, in)
+		default:
+			return out
+		}
 	}
 }
 
@@ -274,7 +289,7 @@ func New(p provider.Provider, sb *sandbox.Sandbox, out io.Writer, confirm confir
 		execCPUSecs:      opts.ExecCPUSeconds,
 		execMemoryMB:     opts.ExecMemoryMB,
 		execMaxFileMB:    opts.ExecMaxFileMB,
-		pendingInput:     make(chan string, 10),
+		pendingInput:     make(chan string, MaxQueuedPrompts),
 	}
 	if c, ok := p.(provider.TokenCounter); ok {
 		pp.counter = c
@@ -356,20 +371,33 @@ const (
 )
 
 func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
-	p.mu.Lock()
-	slog.Info("user input received", "length", len(userInput), "plan_mode", p.planMode)
+	if err := p.runLoop(ctx, userInput); err != nil {
+		return err
+	}
+	p.trimHistory(ctx)
+	return nil
+}
+
+func (p *PushPuppet) addUserInput(in string) {
+	slog.Info("user input received", "length", len(in), "plan_mode", p.planMode)
 	if p.planMode {
-		userInput = "[PLAN MODE — read-only] Investigate using read_file, list_dir, and search_files. Do NOT attempt to modify anything. When you have a concrete plan, call exit_plan_mode with the plan as markdown (steps, files to change, high-level approach). The user will approve or reject it.\n\n" + userInput
+		in = "[PLAN MODE — read-only] Investigate using read_file, list_dir, and search_files. Do NOT attempt to modify anything. When you have a concrete plan, call exit_plan_mode with the plan as markdown (steps, files to change, high-level approach). The user will approve or reject it.\n\n" + in
 	}
 	p.history = append(p.history, provider.Msg{
 		Role:    provider.User,
-		Content: userInput,
+		Content: in,
 	})
+}
+
+func (p *PushPuppet) runLoop(ctx context.Context, userInput string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.addUserInput(userInput)
 
 	if p.maxSessionTokens > 0 && (p.TotalInput+p.TotalOutput) > p.maxSessionTokens*8/10 {
 		slog.Warn("approaching session token limit", "input", p.TotalInput, "output", p.TotalOutput, "limit", p.maxSessionTokens)
 		if len(p.history) > 5 && p.lastInputTokens == 0 {
-			p.Compact()
+			p.compact()
 		}
 	}
 
@@ -381,6 +409,9 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 	roundLimit := baseLimit
 	finishedNaturally := false
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if p.maxSessionTokens > 0 && (p.TotalInput+p.TotalOutput) >= p.maxSessionTokens {
 			return fmt.Errorf("session token budget exhausted (%d/%d) — start a new session or raise max_session_tokens", p.TotalInput+p.TotalOutput, p.maxSessionTokens)
 		}
@@ -394,6 +425,12 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 			roundLimit += baseLimit
 		}
 		rounds++
+		if queued := p.TakeQueued(); len(queued) > 0 {
+			for _, it := range queued {
+				p.addUserInput(it)
+			}
+			fmt.Fprintf(p.output, "\n%s\n", p.scheme.Info("queue", fmt.Sprintf("picked up %d queued prompt(s)", len(queued))))
+		}
 		var spinner *ui.Spinner
 		if !p.suppressSpinner {
 			spinner = ui.NewLabeledSpinner(p.ThinkingVerb(), p.scheme)
@@ -475,6 +512,9 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 					Role:    provider.Assistant,
 					Content: content,
 				})
+			}
+			if len(p.pendingInput) > 0 {
+				continue
 			}
 			finishedNaturally = true
 			break
@@ -561,6 +601,15 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 		}
 
 		for _, tc := range sequentialTools {
+			if ctx.Err() != nil {
+				toolMsgs = append(toolMsgs, provider.Msg{
+					Role:       provider.Tool,
+					ToolCallID: tc.ID,
+					ToolName:   tc.Name,
+					Content:    "error: not executed, interrupted by user",
+				})
+				continue
+			}
 			slog.Info("executing tool", "tool", tc.Name)
 			p.toolCallCount++
 			quiet := toolQuiet(tc.Name)
@@ -611,9 +660,6 @@ func (p *PushPuppet) Run(ctx context.Context, userInput string) error {
 	if !finishedNaturally {
 		fmt.Fprintf(p.output, "\n%s\n", p.scheme.Info("limit", fmt.Sprintf("stopped at %d tool rounds — send another message to continue", rounds)))
 	}
-
-	p.mu.Unlock()
-	p.trimHistory(ctx)
 
 	return nil
 }
@@ -958,6 +1004,7 @@ func (p *PushPuppet) execCmd(ctx context.Context, tc provider.ToolCall) string {
 	wrapped := wrapWithUlimit(cmdStr, p.execCPUSecs, p.execMemoryMB, p.execMaxFileMB)
 	cmd := p.sandbox.WrapExec(sandbox.NewExecContext(cmdCtx), wrapped)
 	cmd.Dir = p.sandbox.Root()
+	cmd.WaitDelay = 2 * time.Second
 	captured := &boundedBuffer{max: execMaxCapture}
 	cmd.Stdout = io.MultiWriter(captured, p.output)
 	cmd.Stderr = io.MultiWriter(captured, p.output)

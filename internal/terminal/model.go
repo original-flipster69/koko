@@ -108,6 +108,7 @@ type model struct {
 	confirmMode    bool
 	confirmText    string
 	pushPuppetBusy bool
+	cancelling     bool
 	ready          bool
 	quitting       bool
 	spinnerTick    int
@@ -215,12 +216,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.Type {
 		case tea.KeyCtrlC:
-			if m.pushPuppetBusy {
+			if m.pushPuppetBusy && !m.cancelling {
+				m.cancelling = true
+				m.spinnerLabel = "interrupting"
 				if m.runCancel != nil {
 					m.runCancel()
 				}
-				m.pushPuppetBusy = false
-				m.appendOutput(fmt.Sprintf("\n%s%sinterrupted%s\n", ui.Dim, m.scheme.Muted, ui.Reset))
+				if m.confirmMode {
+					m.confirmMode = false
+					m.input.Reset()
+					m.confirmCh <- false
+				}
 				return m, nil
 			}
 			m.quitting = true
@@ -241,12 +247,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 
-			if m.pushPuppetBusy {
-				return m, nil
-			}
-
 			input := strings.TrimSpace(m.input.Value())
 			if input == "" {
+				return m, nil
+			}
+			if m.pushPuppetBusy && input != "exit" && input != "quit" {
+				m.queuePrompt(input)
 				return m, nil
 			}
 			m.input.Reset()
@@ -259,13 +265,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 
-			display := "▼ " + input
-			if strings.Contains(display, "\n") {
-				lines := strings.Split(display, "\n")
-				display = lines[0] + fmt.Sprintf(" (+%d lines)", len(lines)-1)
-			}
-			block := userEchoStyle.Width(m.viewport.Width - 2).Render(display)
-			m.appendOutput("\n" + block + "\n\n")
+			m.echoInput(input, "")
 
 			if strings.HasPrefix(input, ":") && m.cmdHandler != nil {
 				handled, prompt, output := m.cmdHandler(input, m.pushPuppet)
@@ -292,20 +292,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 
-			m.pushPuppetBusy = true
 			m.spinnerTick = 0
-			m.spinnerLabel = m.pushPuppet.ThinkingVerb()
-			runCtx, runCancel := context.WithCancel(m.ctx)
-			m.runCancel = runCancel
-			runInput := input
-			return m, tea.Batch(
-				func() tea.Msg {
-					err := m.pushPuppet.Run(runCtx, runInput)
-					runCancel()
-					return pushPuppetDoneMsg{err: err}
-				},
-				spinnerTickCmd(0),
-			)
+			run := m.startRun(input)
+			return m, tea.Batch(run, spinnerTickCmd(0))
 		}
 	case spinnerTickMsg:
 		if m.pushPuppetBusy {
@@ -359,16 +348,33 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case pushPuppetDoneMsg:
+		interrupted := m.cancelling
 		m.pushPuppetBusy = false
-		if msg.err != nil {
+		m.cancelling = false
+		if interrupted {
+			m.appendOutput(fmt.Sprintf("\n%s%sinterrupted%s\n", ui.Dim, m.scheme.Muted, ui.Reset))
+		} else if msg.err != nil {
 			m.appendOutput("\n" + m.scheme.Error(msg.err.Error()) + "\n")
 		} else {
 			m.appendOutput(m.scheme.TokenStats(m.pushPuppet.TotalInput, m.pushPuppet.TotalOutput) + "\n")
 		}
 		_ = m.pushPuppet.SaveSession(m.kokoDir)
-		return m, nil
+		queued := m.pushPuppet.TakeQueued()
+		if len(queued) == 0 {
+			return m, nil
+		}
+		if interrupted || msg.err != nil {
+			m.appendOutput(m.scheme.Info("queue", fmt.Sprintf("discarded %d queued prompt(s)", len(queued))) + "\n")
+			return m, nil
+		}
+		run := m.startRun(strings.Join(queued, "\n\n"))
+		return m, run
 
 	case confirmRequestMsg:
+		if m.cancelling {
+			m.confirmCh <- false
+			return m, nil
+		}
 		m.confirmMode = true
 		m.confirmText = string(msg)
 		m.input.Reset()
@@ -381,6 +387,44 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.resizeInput()
 
 	return m, tea.Batch(cmds...)
+}
+
+func (m *model) startRun(in string) tea.Cmd {
+	m.pushPuppetBusy = true
+	m.cancelling = false
+	m.spinnerLabel = m.pushPuppet.ThinkingVerb()
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.runCancel = cancel
+	pp := m.pushPuppet
+	return func() tea.Msg {
+		defer cancel()
+		return pushPuppetDoneMsg{err: pp.Run(ctx, in)}
+	}
+}
+
+func (m *model) queuePrompt(in string) {
+	switch {
+	case m.cancelling:
+		return
+	case strings.HasPrefix(in, ":"):
+		m.appendOutput("\n" + m.scheme.Info("queue", "commands can't run while koko is working") + "\n")
+	case !m.pushPuppet.QueueInput(in):
+		m.appendOutput("\n" + m.scheme.Info("queue", fmt.Sprintf("queue full (max %d), try again shortly", pushpuppet.MaxQueuedPrompts)) + "\n")
+	default:
+		m.input.Reset()
+		m.resizeInput()
+		m.echoInput(in, " (queued)")
+	}
+}
+
+func (m *model) echoInput(in, suffix string) {
+	lines := strings.Split("▼ "+in, "\n")
+	display := lines[0]
+	if len(lines) > 1 {
+		display += fmt.Sprintf(" (+%d lines)", len(lines)-1)
+	}
+	block := userEchoStyle.Width(m.viewport.Width - 2).Render(display + suffix)
+	m.appendOutput("\n" + block + "\n\n")
 }
 
 const maxInputLines = 8
