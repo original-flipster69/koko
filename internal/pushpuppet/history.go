@@ -65,6 +65,10 @@ func (p *PushPuppet) LoadSession(dir string) error {
 func (p *PushPuppet) Compact() (int, int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	return p.compact()
+}
+
+func (p *PushPuppet) compact() (int, int) {
 	if len(p.history) <= 2 {
 		return 0, 0
 	}
@@ -159,8 +163,6 @@ func (p *PushPuppet) trimHistory(ctx context.Context) {
 }
 
 func (p *PushPuppet) estimateTokens() int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	if p.lastInputTokens > 0 {
 		return p.lastInputTokens
 	}

@@ -26,7 +26,7 @@ func TestDefaultDenyPatterns(t *testing.T) {
 		{"backtick execution", "echo `whoami`"},
 	}
 
-	pol, err := NewCommandPolicy(nil, nil)
+	pol, err := NewCmdPolicy(nil, nil)
 	if err != nil {
 		t.Fatalf("NewCommandPolicy: %v", err)
 	}
@@ -55,7 +55,7 @@ func TestSafeCommandsPass(t *testing.T) {
 		{"echo", "echo hello"},
 	}
 
-	pol, err := NewCommandPolicy(nil, nil)
+	pol, err := NewCmdPolicy(nil, nil)
 	if err != nil {
 		t.Fatalf("NewCommandPolicy: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestAllowlistMode(t *testing.T) {
 			{"go build", "go build ./..."},
 		}
 
-		pol, err := NewCommandPolicy(allowlist, nil)
+		pol, err := NewCmdPolicy(allowlist, nil)
 		if err != nil {
 			t.Fatalf("NewCommandPolicy: %v", err)
 		}
@@ -106,7 +106,7 @@ func TestAllowlistMode(t *testing.T) {
 			{"python", "python script.py"},
 		}
 
-		pol, err := NewCommandPolicy(allowlist, nil)
+		pol, err := NewCmdPolicy(allowlist, nil)
 		if err != nil {
 			t.Fatalf("NewCommandPolicy: %v", err)
 		}
@@ -123,7 +123,7 @@ func TestAllowlistMode(t *testing.T) {
 	t.Run("deny patterns override allowlist", func(t *testing.T) {
 		allowWithDangerous := []string{"sudo", "ssh", "ls"}
 
-		pol, err := NewCommandPolicy(allowWithDangerous, nil)
+		pol, err := NewCmdPolicy(allowWithDangerous, nil)
 		if err != nil {
 			t.Fatalf("NewCommandPolicy: %v", err)
 		}
@@ -147,7 +147,7 @@ func TestAllowlistMode(t *testing.T) {
 }
 
 func TestEmptyPolicy(t *testing.T) {
-	pol, err := NewCommandPolicy(nil, []string{`\x{FFFF}NOMATCH`})
+	pol, err := NewCmdPolicy(nil, []string{`\x{FFFF}NOMATCH`})
 	if err != nil {
 		t.Fatalf("NewCommandPolicy: %v", err)
 	}
@@ -183,7 +183,7 @@ func TestInvalidRegex(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := NewCommandPolicy(nil, []string{tc.pattern})
+			_, err := NewCmdPolicy(nil, []string{tc.pattern})
 			if err == nil {
 				t.Errorf("expected error for invalid regex %q", tc.pattern)
 			}
@@ -192,7 +192,7 @@ func TestInvalidRegex(t *testing.T) {
 }
 
 func TestEmptyCommand(t *testing.T) {
-	pol, err := NewCommandPolicy([]string{"ls"}, nil)
+	pol, err := NewCmdPolicy([]string{"ls"}, nil)
 	if err != nil {
 		t.Fatalf("NewCommandPolicy: %v", err)
 	}
