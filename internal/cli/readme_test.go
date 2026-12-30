@@ -16,7 +16,7 @@ func TestReadmeCoversCommands(t *testing.T) {
 	}
 	doc := string(readme)
 
-	defs := append(commandList(nil, nil, nil, nil, "", "", "", Flags{}, nil), help{})
+	defs := append(commandList(nil, nil, nil, "", "", "", Flags{}, nil), help{})
 	for _, d := range defs {
 		name := ":" + d.name()
 		if !regexp.MustCompile(regexp.QuoteMeta(name) + `\b`).MatchString(doc) {
@@ -34,7 +34,7 @@ func TestReadmeNoStaleCommands(t *testing.T) {
 	}
 
 	known := map[string]bool{":help": true, ":<play>": true, ":<name>": true, ":review": true}
-	for _, d := range commandList(nil, nil, nil, nil, "", "", "", Flags{}, nil) {
+	for _, d := range commandList(nil, nil, nil, "", "", "", Flags{}, nil) {
 		known[":"+d.name()] = true
 	}
 

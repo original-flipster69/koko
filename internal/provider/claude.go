@@ -203,6 +203,11 @@ func (a *claude) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, on
 			if event.ContentBlock.Type == "tool_use" {
 				currentToolName = event.ContentBlock.Name
 				currentToolInput.Reset()
+			} else if event.ContentBlock.Type == "text" && event.ContentBlock.Text != "" {
+				result.Content += event.ContentBlock.Text
+				if onDelta != nil {
+					onDelta(StreamDelta{Text: event.ContentBlock.Text})
+				}
 			}
 		case "content_block_delta":
 			if event.Delta.Type == "text_delta" {
@@ -255,6 +260,7 @@ type claudeStreamEvent struct {
 	ContentBlock struct {
 		Type string `json:"type"`
 		Name string `json:"name,omitempty"`
+		Text string `json:"text,omitempty"`
 	} `json:"content_block,omitempty"`
 	Delta struct {
 		Type        string `json:"type"`

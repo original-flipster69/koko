@@ -2,7 +2,6 @@ package pushpuppet
 
 import (
 	"context"
-	"slices"
 
 	"github.com/original-flipster69/koko/internal/provider"
 )
@@ -158,43 +157,6 @@ var tools = []tool{
 		},
 	},
 	{
-		Name:        "save_memory",
-		Description: "Save a persistent memories for future sessions. Types: user (preferences, role), feedback (corrections, validated approaches), project (ongoing work context), reference (pointers to external systems).",
-		Verb:        "◆ remembering",
-		Handler:     (*PushPuppet).saveMemory,
-		Params: provider.Schema{
-			Type: "object",
-			Properties: map[string]provider.Property{
-				"name":        provider.StringParam("Short unique name for the memories"),
-				"description": provider.StringParam("One-line summary used when deciding relevance later"),
-				"type":        provider.StringParam("One of: user, feedback, project, reference"),
-				"body":        provider.StringParam("The memories content"),
-			},
-			Required: []string{"name", "type", "body"},
-		},
-	},
-	{
-		Name:        "delete_memory",
-		Description: "Remove a stored memories by name.",
-		Verb:        "◆ forgetting",
-		Handler:     (*PushPuppet).deleteMemory,
-		Params: provider.Schema{
-			Type: "object",
-			Properties: map[string]provider.Property{
-				"name": provider.StringParam("Name of the memories to delete"),
-			},
-			Required: []string{"name"},
-		},
-	},
-	{
-		Name:        "list_memories",
-		Description: "List all stored memories with their types, descriptions, and bodies.",
-		Verb:        "◆ recalling",
-		ReadOnly:    true,
-		Handler:     (*PushPuppet).listMemories,
-		Params:      provider.Schema{Type: "object"},
-	},
-	{
 		Name:        "exit_plan_mode",
 		Description: "Present a plan to the user for approval and exit plan mode. Only callable while plan mode is active. Call this once investigation is done and you have a concrete plan to propose.",
 		ReadOnly:    true,
@@ -242,10 +204,6 @@ func toolQuiet(name string) bool {
 func (p *PushPuppet) buildTools() []provider.ToolDef {
 	out := make([]provider.ToolDef, 0, len(tools))
 	for _, t := range tools {
-		// Memory tools are only available if memories are configured
-		if slices.Contains([]string{"save_memory", "delete_memory", "list_memories"}, t.Name) && p.memory == nil {
-			continue
-		}
 		if t.Name == "verify" && p.verifier == nil {
 			continue
 		}
@@ -268,7 +226,4 @@ var toolSymbols = map[string]string{
 	"search_files":    "⌕",
 	"exec_command":    "⚡",
 	"verify":          "✔",
-	"save_memory":     "〒",
-	"delete_memory":   "〶",
-	"list_memories":   "〠",
 }

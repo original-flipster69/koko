@@ -244,6 +244,7 @@ func (m *mistral) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, o
 		}
 		var chunk mistralStreamChunk
 		if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
+			slog.Warn("mistral stream chunk parse failed", "raw_len", len(payload), "err", err)
 			continue
 		}
 		if len(chunk.Choices) > 0 {
@@ -251,10 +252,10 @@ func (m *mistral) ChatStream(ctx context.Context, msgs []Msg, tools []ToolDef, o
 				finishReason = chunk.Choices[0].FinishReason
 			}
 			delta := chunk.Choices[0].Delta
-			if delta.Content != "" {
-				content.WriteString(delta.Content)
+			if text := string(delta.Content); text != "" {
+				content.WriteString(text)
 				if onDelta != nil {
-					onDelta(StreamDelta{Text: delta.Content})
+					onDelta(StreamDelta{Text: text})
 				}
 			}
 			for _, tc := range delta.ToolCalls {
@@ -350,10 +351,38 @@ type mistralReq struct {
 	ReasoningEffort string        `json:"reasoning_effort,omitempty"`
 }
 
+type mistralContent string
+
+func (c *mistralContent) UnmarshalJSON(data []byte) error {
+	if len(data) == 0 || data[0] != '[' {
+		var s string
+		if err := json.Unmarshal(data, &s); err != nil {
+			return err
+		}
+		*c = mistralContent(s)
+		return nil
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(data, &parts); err != nil {
+		return err
+	}
+	var sb strings.Builder
+	for _, it := range parts {
+		if it.Type == "text" {
+			sb.WriteString(it.Text)
+		}
+	}
+	*c = mistralContent(sb.String())
+	return nil
+}
+
 type mistralStreamChunk struct {
 	Choices []struct {
 		Delta struct {
-			Content   string            `json:"content"`
+			Content   mistralContent    `json:"content"`
 			ToolCalls []mistralToolCall `json:"tool_calls,omitempty"`
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`

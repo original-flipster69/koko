@@ -26,16 +26,15 @@ func runMistralStream(t *testing.T, sse string) *Response {
 	return resp
 }
 
-func TestMistralStreamEmptyArgsToolNotDropped(t *testing.T) {
-	sse := `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"list_memories","arguments":""}}]}}]}
+func TestMistralStreamEmptyArgsToolNotDropped(t *testing.T) {		sse := `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"list_dir","arguments":""}}]}}]}
 data: [DONE]
 `
 	resp := runMistralStream(t, sse)
 	if len(resp.ToolCalls) != 1 {
 		t.Fatalf("expected 1 tool call, got %d", len(resp.ToolCalls))
 	}
-	if resp.ToolCalls[0].Name != "list_memories" {
-		t.Errorf("name = %q, want list_memories", resp.ToolCalls[0].Name)
+	if resp.ToolCalls[0].Name != "list_dir" {
+		t.Errorf("name = %q, want list_dir", resp.ToolCalls[0].Name)
 	}
 	if len(resp.ToolCalls[0].Args) != 0 {
 		t.Errorf("expected empty args, got %v", resp.ToolCalls[0].Args)

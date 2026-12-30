@@ -12,14 +12,14 @@ import (
 	"github.com/original-flipster69/koko/internal/ui"
 )
 
-// fakeProvider replays a scripted sequence of responses: the first calls
+// scriptedProvider replays a scripted sequence of responses: the first calls
 // request a read_file tool call, the last returns plain text.
-type fakeProvider struct {
+type scriptedProvider struct {
 	responses []*provider.Response
 	calls     int
 }
 
-func (f *fakeProvider) ChatStream(ctx context.Context, msgs []provider.Msg, tools []provider.ToolDef, onDelta func(provider.StreamDelta)) (*provider.Response, error) {
+func (f *scriptedProvider) ChatStream(ctx context.Context, msgs []provider.Msg, tools []provider.ToolDef, onDelta func(provider.StreamDelta)) (*provider.Response, error) {
 	resp := f.responses[f.calls]
 	f.calls++
 	if resp.Content != "" && onDelta != nil {
@@ -28,11 +28,11 @@ func (f *fakeProvider) ChatStream(ctx context.Context, msgs []provider.Msg, tool
 	return resp, nil
 }
 
-func (f *fakeProvider) Name() string                  { return "fake" }
-func (f *fakeProvider) Model() string                 { return "fake-model" }
-func (f *fakeProvider) SetModel(string)               {}
-func (f *fakeProvider) Effort() provider.Effort       { return provider.EffortDefault }
-func (f *fakeProvider) SetEffort(provider.Effort)     {}
+func (f *scriptedProvider) Name() string              { return "fake" }
+func (f *scriptedProvider) Model() string             { return "fake-model" }
+func (f *scriptedProvider) SetModel(string)           {}
+func (f *scriptedProvider) Effort() provider.Effort   { return provider.EffortDefault }
+func (f *scriptedProvider) SetEffort(provider.Effort) {}
 
 func newOutputModePuppet(t *testing.T, mode OutputMode, out *bytes.Buffer) (*PushPuppet, string) {
 	t.Helper()
@@ -43,7 +43,7 @@ func newOutputModePuppet(t *testing.T, mode OutputMode, out *bytes.Buffer) (*Pus
 		t.Fatal(err)
 	}
 	abs := filepath.Join(root, "hello.txt")
-	fp := &fakeProvider{responses: []*provider.Response{
+	fp := &scriptedProvider{responses: []*provider.Response{
 		{
 			ToolCalls: []provider.ToolCall{{ID: "1", Name: "read_file", Args: map[string]string{"path": abs}}},
 		},
@@ -90,7 +90,7 @@ func TestOutputModeErrorsAlwaysShown(t *testing.T) {
 	var buf bytes.Buffer
 	p, _ := newOutputModePuppet(t, OutputQuiet, &buf)
 	// Point the tool at a protected dir so the result is an error.
-	p2 := New(&fakeProvider{responses: []*provider.Response{
+	p2 := New(&scriptedProvider{responses: []*provider.Response{
 		{ToolCalls: []provider.ToolCall{{ID: "1", Name: "read_file", Args: map[string]string{"path": filepath.Join(p.sandbox.Root(), ".git", "config")}}}},
 		{Content: "done"},
 	}}, p.sandbox, &buf, nil, Options{Scheme: ui.DefaultScheme(), OutputMode: OutputQuiet})

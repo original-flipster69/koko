@@ -8,7 +8,7 @@ import (
 
 func writeProjectConfig(t *testing.T, root, body string) {
 	t.Helper()
-	dir := filepath.Join(root, ProjectConfigDir)
+	dir := filepath.Join(root, ProjConfDir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ max_tokens = 4242
 thinking_verbs = ["projecting"]
 `)
 	cfg := defaultConf()
-	applied, err := cfg.ApplyProjectConfig(root)
+	applied, err := cfg.ApplyProjConf(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ profile = "off"
 `)
 	cfg := defaultConf()
 	want := *cfg
-	if _, err := cfg.ApplyProjectConfig(root); err != nil {
+	if _, err := cfg.ApplyProjConf(root); err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Llm.Provider != want.Llm.Provider {
@@ -86,7 +86,7 @@ profile = "off"
 
 func TestApplyProjectConfigNoFile(t *testing.T) {
 	cfg := defaultConf()
-	applied, err := cfg.ApplyProjectConfig(t.TempDir())
+	applied, err := cfg.ApplyProjConf(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

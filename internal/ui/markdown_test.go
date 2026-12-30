@@ -179,6 +179,116 @@ func TestRenderLineBlockquote(t *testing.T) {
 	}
 }
 
+func TestStreamNoWordsLostAcrossDeltas(t *testing.T) {
+	m := NewMarkdownStream(DefaultScheme())
+	in := "It is clear now: someone started adding a continuation dialog at the round limit but left the loop unclosed.\n" +
+		"\n" +
+		"Second paragraph with **bold** and `code` plus a | pipe and 1. an ordered item.\n" +
+		"\n" +
+		"- item one\n" +
+		"> quoted line\n" +
+		"## A heading\n" +
+		"| a | b |\n|---|---|\n| 1 | 2 |\n" +
+		"\n" +
+		"tail line without trailing newline"
+	out := ""
+	for i := 0; i < len(in); i += 3 {
+		end := i + 3
+		if end > len(in) {
+			end = len(in)
+		}
+		out += m.Write(in[i:end])
+	}
+	out += m.Flush()
+	got := stripANSI(out)
+	for _, word := range []string{
+		"It", "is", "clear", "now:", "someone", "continuation", "dialog", "unclosed.",
+		"Second", "paragraph", "bold", "code", "pipe", "ordered", "item.",
+		"item", "one", "quoted", "line", "A", "heading",
+		"a", "b", "1", "2", "tail", "line", "without", "trailing", "newline",
+	} {
+		if !strings.Contains(got, word) {
+			t.Errorf("word %q lost in output:\n%s", word, got)
+		}
+	}
+}
+
+func TestStreamSingleCharDeltasNoLoss(t *testing.T) {
+	in := "The quick brown fox jumps over the lazy dog.\n\nSecond line here.\n"
+	for size := 1; size <= 4; size++ {
+		m := NewMarkdownStream(DefaultScheme())
+		out := ""
+		for i := 0; i < len(in); i += size {
+			end := i + size
+			if end > len(in) {
+				end = len(in)
+			}
+			out += m.Write(in[i:end])
+		}
+		out += m.Flush()
+		got := stripANSI(out)
+		for _, w := range strings.Fields(in) {
+			if !strings.Contains(got, w) {
+				t.Errorf("delta size %d: word %q lost, got:\n%s", size, w, got)
+			}
+		}
+	}
+}
+
+func TestStreamSingleDeltaEqualsWholeInput(t *testing.T) {
+	in := "Alpha beta gamma.\n\nDelta epsilon.\n"
+	m := NewMarkdownStream(DefaultScheme())
+	got := stripANSI(m.Write(in) + m.Flush())
+	for _, w := range []string{"Alpha", "beta", "gamma.", "Delta", "epsilon."} {
+		if !strings.Contains(got, w) {
+			t.Errorf("word %q lost in single-delta write, got:\n%s", w, got)
+		}
+	}
+}
+
+func TestStreamFirstWordOfFirstLinePreserved(t *testing.T) {
+	cases := []string{
+		"It is clear now.\n",
+		"  indented first line\n",
+		"- bullet first\n",
+		"> quote first\n",
+		"## Heading first\n",
+		"**Bold** first\n",
+		"`code` first\n",
+		"a | pipe first\n",
+		"---\n",
+		"```go\npackage main\n```\n",
+	}
+	for _, in := range cases {
+		m := NewMarkdownStream(DefaultScheme())
+		out := ""
+		for i := 0; i < len(in); i += 2 {
+			end := i + 2
+			if end > len(in) {
+				end = len(in)
+			}
+			out += m.Write(in[i:end])
+		}
+		out += m.Flush()
+		got := stripANSI(out)
+		fields := strings.Fields(in)
+		if len(fields) == 0 {
+			continue
+		}
+		first := fields[0]
+		first = strings.Trim(first, "#*`>-|")
+		if first == "" || first == "---" {
+			continue
+		}
+		if first == "go" { // fence language, intentionally consumed
+			continue
+		}
+		if !strings.Contains(got, first) {
+			t.Errorf("first word %q lost for input %q, got:\n%s", first, in, got)
+		}
+	}
+}
+
 func TestStreamHorizontalRule(t *testing.T) {
 	m := NewMarkdownStream(DefaultScheme())
 	got := stripANSI(m.Write("---\n") + m.Flush())

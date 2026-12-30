@@ -31,6 +31,9 @@ max_tokens = 16384
 # Budget for the whole session (input + output). 0 = unlimited.
 max_session_tokens = 1000000
 
+# Max tool-call rounds per run before koko asks to continue.
+max_tool_rounds = 30
+
 # API keys are NOT read from this file. Set them via environment variables:
 #   CLAUDE_API_KEY    (anthropic)
 #   MISTRAL_API_KEY   (mistral)
@@ -59,6 +62,11 @@ suppress_elevated_warning = false
 
 # Skip the privacy warning shown when using a non-local (remote) provider.
 suppress_privacy_warning = false
+
+# Default pipelines: Place language-specific pipeline files (e.g., go.toml, java-maven.toml)
+# in ~/.koko/pipelines/ directory. When a project doesn't have a .koko/pipeline.toml,
+# koko will automatically detect the language and look for a matching pipeline file.
+# Supported language identifiers: java-maven, java-gradle, nodejs, python, rust, go, ruby, php, c-cpp, csharp
 
 [sandbox.exec]
 # Resource profile for shell commands. One of:

@@ -116,3 +116,38 @@ func TestFlattenToolMessages_LegacyShape(t *testing.T) {
 		}
 	}
 }
+
+func TestParseArgs_ObjectWithMixedTypes(t *testing.T) {
+	raw := json.RawMessage(`{"path":"internal/provider/messages.go","offset":22,"limit":75,"recursive":true}`)
+	args := ParseArgs(raw)
+	if args["path"] != "internal/provider/messages.go" {
+		t.Errorf("path: got %q", args["path"])
+	}
+	if args["offset"] != "22" || args["limit"] != "75" {
+		t.Errorf("numeric args not coerced: %v", args)
+	}
+	if args["recursive"] != "true" {
+		t.Errorf("bool not coerced: %v", args)
+	}
+}
+
+func TestParseArgs_StringEncodedObject(t *testing.T) {
+	raw := json.RawMessage(`"{\"path\":\"go.mod\",\"limit\":75}"`)
+	args := ParseArgs(raw)
+	if args["path"] != "go.mod" || args["limit"] != "75" {
+		t.Errorf("string-encoded args not decoded: %v", args)
+	}
+}
+
+func TestParseArgs_EmptyAndGarbage(t *testing.T) {
+	cases := []json.RawMessage{nil, []byte("null"), []byte(""), []byte(`"not json at all"`), []byte(`[1,2]`)}
+	for _, raw := range cases {
+		args := ParseArgs(raw)
+		if args == nil {
+			t.Errorf("ParseArgs(%s) returned nil map", raw)
+		}
+		if len(args) != 0 {
+			t.Errorf("ParseArgs(%s) = %v, want empty", raw, args)
+		}
+	}
+}

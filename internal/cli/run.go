@@ -13,13 +13,13 @@ import (
 
 	"github.com/original-flipster69/koko/internal/config"
 	"github.com/original-flipster69/koko/internal/ignore"
-	"github.com/original-flipster69/koko/internal/memories"
 	"github.com/original-flipster69/koko/internal/plays"
 	"github.com/original-flipster69/koko/internal/policy"
 	"github.com/original-flipster69/koko/internal/project"
 	"github.com/original-flipster69/koko/internal/provider"
 	"github.com/original-flipster69/koko/internal/pushpuppet"
 	"github.com/original-flipster69/koko/internal/sandbox"
+	"github.com/original-flipster69/koko/internal/style"
 	"github.com/original-flipster69/koko/internal/terminal"
 	"github.com/original-flipster69/koko/internal/ui"
 	"github.com/original-flipster69/koko/internal/verify"
@@ -28,7 +28,6 @@ import (
 const (
 	playsDir = "plays"
 	logFile  = "koko.log"
-	memoDir  = "memories"
 
 	llmStreamTimeout = 5 * time.Minute
 )
@@ -92,30 +91,33 @@ func Run(opts Flags) error {
 		defer log.Close()
 	}
 
-	memoStore, err := memories.Open(filepath.Join(kokoRoot, memoDir))
+	styleSec, err := style.Load(
+		filepath.Join(kokoRoot, style.File),
+		filepath.Join(cfg.Sandbox.Root, config.ProjConfDir, style.File),
+	)
 	if err != nil {
-		return fmt.Errorf("failed to open memories store: %v", err)
+		return err
 	}
 
-	var ignoreMatcher *ignore.Matcher
+	var ignoreMatch *ignore.Matcher
 	if cfg.Ignore.Mode == config.Custom {
-		ignoreMatcher = ignore.NewFromPatterns(cfg.Ignore.Files)
+		ignoreMatch = ignore.NewFromPatterns(cfg.Ignore.Files)
 	} else {
-		ignoreMatcher = ignore.LoadGitignore(cfg.Sandbox.Root)
+		ignoreMatch = ignore.LoadGitignore(cfg.Sandbox.Root)
 	}
 
-	cmdPolicy, err := policy.NewCommandPolicy(cfg.Sandbox.Exec.Allow, cfg.Sandbox.Exec.Deny)
+	cmdPolicy, err := policy.NewCmdPolicy(cfg.Sandbox.Exec.Allow, cfg.Sandbox.Exec.Deny)
 	if err != nil {
 		return fmt.Errorf("failed to initialize command policy: %v", err)
 	}
 
 	stack := project.Scan(cfg.Sandbox.Root)
-	projectCtx := stack.Summary()
-	if idx := memoStore.Index(); idx != "" {
-		if projectCtx != "" {
-			projectCtx += "\n\n"
+	projCtx := stack.Summary()
+	if styleSec != "" {
+		if projCtx != "" {
+			projCtx += "\n\n"
 		}
-		projectCtx += "Stored memories (use list_memories to read bodies, save_memory/delete_memory to modify):\n" + idx
+		projCtx += styleSec
 	}
 
 	verifier := loadVerifier(sb.Root(), kokoRoot)
@@ -135,14 +137,14 @@ func Run(opts Flags) error {
 
 	cpuSec, memMB, fileMB := cfg.Sandbox.Exec.Limits()
 	a := pushpuppet.New(llm, sb, os.Stdout, confirm, pushpuppet.Options{
-		Memory:           memoStore,
 		CmdPolicy:        cmdPolicy,
-		Ignore:           ignoreMatcher,
+		Ignore:           ignoreMatch,
 		Scheme:           scheme,
 		Verifier:         verifier,
-		ProjectCtx:       projectCtx,
+		ProjectCtx:       projCtx,
 		ThinkingVerbs:    cfg.Style.ThinkingVerbs,
-		MaxSessionTokens: cfg.Llm.MaxSessionTokens,
+		MaxSessionTokens: cfg.Llm.MaxSessTokens,
+		MaxToolRounds:    cfg.Llm.MaxToolRounds,
 		StreamTimeout:    llmStreamTimeout,
 		OutboundFilters:  outFilters,
 		ExecCPUSeconds:   cpuSec,
@@ -156,26 +158,26 @@ func Run(opts Flags) error {
 	}
 
 	cmds := make(map[string]command)
-	register(cmds, commandList(sb, memoStore, playsReg, cfg, kokoRoot, cfgPath, sb.Root(), opts, apply)...)
+	register(cmds, commandList(sb, playsReg, cfg, kokoRoot, cfgPath, sb.Root(), opts, apply)...)
 	register(cmds, help{cmds})
 
-	knownCommands := make([]string, 0, len(cmds))
-	for name := range cmds {
-		knownCommands = append(knownCommands, name)
+	knownCmds := make([]string, 0, len(cmds))
+	for it := range cmds {
+		knownCmds = append(knownCmds, it)
 	}
 	for _, p := range playsReg.List() {
-		knownCommands = append(knownCommands, ":"+p.Name)
+		knownCmds = append(knownCmds, ":"+p.Name)
 	}
 
-	colonHandler := func(input string, a *pushpuppet.PushPuppet) (bool, string, string) {
+	colonHandler := func(input string, pp *pushpuppet.PushPuppet) (bool, string, string) {
 		parts := strings.Fields(input)
 		if len(parts) == 0 {
 			return true, "", ""
 		}
-		cur := a.Scheme()
+		cur := pp.Scheme()
 		name := parts[0]
 		if c, ok := cmds[name]; ok {
-			return true, "", c.fn(cmdOpts{input: input, a: a})
+			return true, "", c.fn(cmdOpts{input: input, a: pp})
 		}
 		playName := strings.TrimPrefix(name, ":")
 		if p, ok := playsReg.Get(playName); ok {
@@ -186,9 +188,9 @@ func Run(opts Flags) error {
 		return true, "", cur.Error(fmt.Sprintf("unknown command: %s (try :help)", name))
 	}
 
-	projectConfigNote := ""
+	projConfNote := ""
 	if p := config.ProjectConfigPath(cfg.Sandbox.Root); fileExists(p) {
-		projectConfigNote = ui.Dim + scheme.Muted + "  note: project config applied from " + p + ui.Reset + "\n\n"
+		projConfNote = ui.Dim + scheme.Muted + "  note: project config applied from " + p + ui.Reset + "\n\n"
 	}
 
 	mascotFrames := ui.MascotFrames(scheme)
@@ -201,11 +203,11 @@ func Run(opts Flags) error {
 		if warning := ui.PrivacyWarning(llm.Name()); !cfg.Sandbox.SuppressPrivacyWarning && warning != "" {
 			splash += warning + "\n\n"
 		}
-		splash += projectConfigNote
+		splash += projConfNote
 		splashes[i] = splash
 	}
 
-	return terminal.Run(a, kokoRoot, splashes, colonHandler, knownCommands, scheme)
+	return terminal.Run(a, kokoRoot, splashes, colonHandler, knownCmds, scheme)
 }
 
 func fileExists(path string) bool {
@@ -226,40 +228,45 @@ func outputModeOf(m config.OutputMode) pushpuppet.OutputMode {
 	}
 }
 
-func applyConfig(cur *config.Config, next config.Config, a *pushpuppet.PushPuppet) (applied, restart []string) {
-	d := cur.Diff(&next)
+func applyConfig(curr *config.Config, next config.Config, pp *pushpuppet.PushPuppet) (applied, restart []string) {
+	d := curr.Diff(&next)
 
 	if d.Provider {
 		if p, err := provider.New(&next.Llm); err == nil {
-			a.SetProvider(p)
-			cur.Llm.Provider = next.Llm.Provider
-			cur.Llm.Url = next.Llm.Url
-			cur.Llm.ApiKey = next.Llm.ApiKey
-			cur.Llm.Model = next.Llm.Model
+			pp.SetProvider(p)
+			curr.Llm.Provider = next.Llm.Provider
+			curr.Llm.Url = next.Llm.Url
+			curr.Llm.ApiKey = next.Llm.ApiKey
+			curr.Llm.Model = next.Llm.Model
 			applied = append(applied, "provider")
 		}
 	} else if d.Model {
-		a.SetModel(next.Llm.Model)
-		cur.Llm.Model = next.Llm.Model
+		pp.SetModel(next.Llm.Model)
+		curr.Llm.Model = next.Llm.Model
 		applied = append(applied, "model")
 	}
 	if d.Verbs {
-		a.SetThinkingVerbs(next.Style.ThinkingVerbs)
-		cur.Style.ThinkingVerbs = next.Style.ThinkingVerbs
+		pp.SetThinkingVerbs(next.Style.ThinkingVerbs)
+		curr.Style.ThinkingVerbs = next.Style.ThinkingVerbs
 		applied = append(applied, "thinking verbs")
 	}
 	if d.MaxTokens {
-		a.SetMaxSessionTokens(next.Llm.MaxSessionTokens)
-		cur.Llm.MaxSessionTokens = next.Llm.MaxSessionTokens
+		pp.SetMaxSessTokens(next.Llm.MaxSessTokens)
+		curr.Llm.MaxSessTokens = next.Llm.MaxSessTokens
 		applied = append(applied, "max session tokens")
+	}
+	if d.MaxToolRounds {
+		pp.SetMaxToolRounds(next.Llm.MaxToolRounds)
+		curr.Llm.MaxToolRounds = next.Llm.MaxToolRounds
+		applied = append(applied, "max tool rounds")
 	}
 	if d.ScrubPII {
 		var filters []pushpuppet.OutboundFilter
 		if next.Sandbox.ScrubPII {
 			filters = append(filters, pushpuppet.ScrubPIIFilter)
 		}
-		a.SetOutboundFilters(filters)
-		cur.Sandbox.ScrubPII = next.Sandbox.ScrubPII
+		pp.SetOutboundFilters(filters)
+		curr.Sandbox.ScrubPII = next.Sandbox.ScrubPII
 		applied = append(applied, "scrub_pii")
 	}
 	if d.SuppressPrivacyWarning {
@@ -267,15 +274,15 @@ func applyConfig(cur *config.Config, next config.Config, a *pushpuppet.PushPuppe
 	}
 	if d.ExecLimits {
 		cpuSec, memMB, fileMB := next.Sandbox.Exec.Limits()
-		a.SetExecLimits(cpuSec, memMB, fileMB)
-		cur.Sandbox.Exec.Profile = next.Sandbox.Exec.Profile
+		pp.SetExecLimits(cpuSec, memMB, fileMB)
+		curr.Sandbox.Exec.Profile = next.Sandbox.Exec.Profile
 		applied = append(applied, "exec profile")
 	}
 	if d.CmdPolicy {
-		if p, err := policy.NewCommandPolicy(next.Sandbox.Exec.Allow, next.Sandbox.Exec.Deny); err == nil {
-			a.SetCmdPolicy(p)
-			cur.Sandbox.Exec.Allow = next.Sandbox.Exec.Allow
-			cur.Sandbox.Exec.Deny = next.Sandbox.Exec.Deny
+		if p, err := policy.NewCmdPolicy(next.Sandbox.Exec.Allow, next.Sandbox.Exec.Deny); err == nil {
+			pp.SetCmdPolicy(p)
+			curr.Sandbox.Exec.Allow = next.Sandbox.Exec.Allow
+			curr.Sandbox.Exec.Deny = next.Sandbox.Exec.Deny
 			applied = append(applied, "command policy")
 		}
 	}
@@ -286,20 +293,20 @@ func applyConfig(cur *config.Config, next config.Config, a *pushpuppet.PushPuppe
 		} else {
 			m = ignore.LoadGitignore(next.Sandbox.Root)
 		}
-		a.SetIgnore(m)
-		cur.Ignore = next.Ignore
+		pp.SetIgnore(m)
+		curr.Ignore = next.Ignore
 		applied = append(applied, "ignore")
 	}
 	if d.ColorScheme {
 		if s, err := ui.DefaultScheme().With(next.Style.ColorScheme); err == nil {
-			a.SetScheme(s)
-			cur.Style.ColorScheme = next.Style.ColorScheme
+			pp.SetScheme(s)
+			curr.Style.ColorScheme = next.Style.ColorScheme
 			applied = append(applied, "color scheme")
 		}
 	}
 	if d.OutputMode {
-		a.SetOutputMode(outputModeOf(next.Style.OutputMode))
-		cur.Style.OutputMode = next.Style.OutputMode
+		pp.SetOutputMode(outputModeOf(next.Style.OutputMode))
+		curr.Style.OutputMode = next.Style.OutputMode
 		applied = append(applied, "output mode")
 	}
 
@@ -316,11 +323,10 @@ func register(cmds map[string]command, list ...cmdDef) {
 // (everything except :help, which is registered separately because it needs the
 // finished command map). name()/desc()/args() ignore the injected deps, so it
 // can be called with zero values purely to enumerate commands.
-func commandList(sb *sandbox.Sandbox, memo *memories.Store, plays *plays.Registry, cfg *config.Config, kokoRoot, cfgPath, sandboxRoot string, flags Flags, apply func(config.Config) (applied, restart []string)) []cmdDef {
+func commandList(sb *sandbox.Sandbox, plays *plays.Registry, cfg *config.Config, kokoRoot, cfgPath, sandboxRoot string, flags Flags, apply func(config.Config) (applied, restart []string)) []cmdDef {
 	return []cmdDef{
 		koko{}, clear{}, undo{}, tokens{}, compact{}, plan{}, vision{},
 		run{sb},
-		memoriesCmd{memo},
 		playsCmd{plays},
 		model{}, effort{}, configCmd{cfg, kokoRoot}, save{kokoRoot}, resume{kokoRoot},
 		reload{cfgPath, flags, apply}, cageCmd{kokoRoot, sandboxRoot},
@@ -343,7 +349,7 @@ func loadConfig(path string, opts Flags) (*config.Config, error) {
 	if root == "" {
 		root = cfg.Sandbox.Root
 	}
-	if _, err := cfg.ApplyProjectConfig(root); err != nil {
+	if _, err := cfg.ApplyProjConf(root); err != nil {
 		return nil, err
 	}
 	cfg.ApplyFlags(opts.Provider, opts.Model, opts.LlmURL, opts.Sandbox)
@@ -373,13 +379,22 @@ func confirmElevated(r io.Reader, w io.Writer) bool {
 }
 
 func loadVerifier(projectRoot, kokoRoot string) pushpuppet.Verifier {
-	pipelinePath := filepath.Join(projectRoot, config.ProjectConfigDir, "pipeline.toml")
+	pipelinePath := filepath.Join(projectRoot, config.ProjConfDir, "pipeline.toml")
 	pipeline, err := verify.Load(pipelinePath)
+	pipelineSource := filepath.Join(config.ProjConfDir, "pipeline.toml")
 	if err != nil {
 		if !os.IsNotExist(err) {
 			fmt.Fprintf(os.Stderr, "warning: ignoring %s: %v\n", pipelinePath, err)
 		}
-		return nil
+		language := config.DetectLanguage(projectRoot)
+		pipeline, err = loadLangPipeline(projectRoot, kokoRoot)
+		pipelineSource = fmt.Sprintf("language default (%s) from ~/.koko/pipelines/%s.toml", language, language)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				fmt.Fprintf(os.Stderr, "warning: ignoring language pipeline: %v\n", err)
+			}
+			return nil
+		}
 	}
 
 	trust := verify.NewTrustStore(kokoRoot)
@@ -389,7 +404,7 @@ func loadVerifier(projectRoot, kokoRoot string) pushpuppet.Verifier {
 		return nil
 	}
 	if !approved {
-		if !confirmPipeline(os.Stdin, os.Stdout, pipeline.Commands()) {
+		if !confirmPipeline(os.Stdin, os.Stdout, pipeline.Commands(), pipelineSource) {
 			return nil
 		}
 		if err := trust.Approve(projectRoot, pipeline.Hash); err != nil {
@@ -401,8 +416,20 @@ func loadVerifier(projectRoot, kokoRoot string) pushpuppet.Verifier {
 	return verify.NewTrigger(verify.NewRunner(projectRoot, 0), pipeline)
 }
 
-func confirmPipeline(r io.Reader, w io.Writer, cmds []string) bool {
-	fmt.Fprintf(w, "\nThis project defines a verification pipeline (%s).\n", filepath.Join(config.ProjectConfigDir, "pipeline.toml"))
+func loadLangPipeline(projectRoot string, kokoRoot string) (verify.Pipeline, error) {
+	language := config.DetectLanguage(projectRoot)
+	if language == "" {
+		return verify.Pipeline{}, os.ErrNotExist
+	}
+
+	pipelineDir := filepath.Join(kokoRoot, "pipelines")
+	pipelinePath := filepath.Join(pipelineDir, language+".toml")
+
+	return verify.Load(pipelinePath)
+}
+
+func confirmPipeline(r io.Reader, w io.Writer, cmds []string, pipelineSource string) bool {
+	fmt.Fprintf(w, "\nThis project defines a verification pipeline (%s).\n", pipelineSource)
 	fmt.Fprintf(w, "After the agent edits files, koko will run these commands on your machine:\n\n")
 	for _, c := range cmds {
 		fmt.Fprintf(w, "  $ %s\n", c)

@@ -8,9 +8,9 @@ import (
 func baseConfig() *Config {
 	return &Config{
 		Llm: LlmConfig{
-			Provider:         Anthropic,
-			Model:            "claude-sonnet-4-6",
-			MaxSessionTokens: 1000,
+			Provider:      Anthropic,
+			Model:         "claude-sonnet-4-6",
+			MaxSessTokens: 1000,
 		},
 		Sandbox: SandboxConfig{Root: "/work", ScrubPII: true},
 		Style:   StyleConfig{ThinkingVerbs: []string{"thinking"}},
@@ -28,7 +28,7 @@ func TestDiffLiveFields(t *testing.T) {
 	cur := baseConfig()
 	next := baseConfig()
 	next.Llm.Model = "claude-opus-4-8"
-	next.Llm.MaxSessionTokens = 2000
+	next.Llm.MaxSessTokens = 2000
 	next.Style.ThinkingVerbs = []string{"pondering", "scheming"}
 	next.Sandbox.ScrubPII = false
 	next.Sandbox.Exec.Profile = Strict

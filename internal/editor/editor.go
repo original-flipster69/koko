@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"syscall"
 
 	"github.com/original-flipster69/koko/internal/sandbox"
 )
@@ -113,7 +112,7 @@ func (e *Editor) saveUndo(path sandbox.ValidPath) {
 
 func (e *Editor) readBytes(path sandbox.ValidPath) (string, error) {
 	resolved := string(path)
-	file, err := os.OpenFile(resolved, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	file, err := os.OpenFile(resolved, os.O_RDONLY|openNoFollow(), 0)
 	if err != nil {
 		return "", fmt.Errorf("reading file: %w", err)
 	}
@@ -148,7 +147,7 @@ func (e *Editor) writeBytes(path sandbox.ValidPath, content string) error {
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("stat: %w", err)
 	}
-	file, err := os.OpenFile(resolved, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, 0640)
+	file, err := os.OpenFile(resolved, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|openNoFollow(), 0640)
 	if err != nil {
 		return fmt.Errorf("writing file: %w", err)
 	}
@@ -182,7 +181,7 @@ func (e *Editor) ReadImg(path sandbox.ValidPath) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("%q is not a supported image format", path)
 	}
 	resolved := string(path)
-	file, err := os.OpenFile(resolved, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	file, err := os.OpenFile(resolved, os.O_RDONLY|openNoFollow(), 0)
 	if err != nil {
 		return nil, "", fmt.Errorf("reading image: %w", err)
 	}
