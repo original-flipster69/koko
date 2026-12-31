@@ -21,7 +21,7 @@ func ExecDescription() string {
 
 func (s *Sandbox) WrapExec(ctx execContext, shellCmd string) *exec.Cmd {
 	if !ExecAvailable() {
-		return exec.CommandContext(ctx.Ctx, "sh", "-c", shellCmd)
+		return strippedCmd(ctx, "sh", "-c", shellCmd)
 	}
 	args := []string{
 		"--ro-bind", "/usr", "/usr",
@@ -40,5 +40,11 @@ func (s *Sandbox) WrapExec(ctx execContext, shellCmd string) *exec.Cmd {
 		"--chdir", s.root,
 		"sh", "-c", shellCmd,
 	}
-	return exec.CommandContext(ctx.Ctx, "bwrap", args...)
+	return strippedCmd(ctx, "bwrap", args...)
+}
+
+func strippedCmd(ctx execContext, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx.Ctx, name, args...)
+	cmd.Env = ctx.Env
+	return cmd
 }

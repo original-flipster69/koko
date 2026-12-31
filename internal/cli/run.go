@@ -20,6 +20,7 @@ import (
 	"github.com/original-flipster69/koko/internal/pushpuppet"
 	"github.com/original-flipster69/koko/internal/sandbox"
 	"github.com/original-flipster69/koko/internal/style"
+	dtools "github.com/original-flipster69/koko/internal/tools"
 	"github.com/original-flipster69/koko/internal/terminal"
 	"github.com/original-flipster69/koko/internal/ui"
 	"github.com/original-flipster69/koko/internal/verify"
@@ -135,6 +136,10 @@ func Run(opts Flags) error {
 	}
 
 	cpuSec, memMB, fileMB := cfg.Sandbox.Exec.Limits()
+	httpTool := dtools.NewHTTP(cfg.Tools.Http, func(host string) bool {
+		return confirm(fmt.Sprintf("allow http request to new host %q", host))
+	})
+	gitTool := dtools.NewGit(sb.Root(), cfg.Tools.Git)
 	a := pushpuppet.New(llm, sb, os.Stdout, confirm, pushpuppet.Options{
 		CmdPolicy:        cmdPolicy,
 		Ignore:           ignoreMatch,
@@ -149,6 +154,9 @@ func Run(opts Flags) error {
 		ExecCPUSeconds:   cpuSec,
 		ExecMemoryMB:     memMB,
 		ExecMaxFileMB:    fileMB,
+		ExecOptIn:        cfg.Sandbox.Exec.OptIn,
+		HTTPTool:         httpTool,
+		GitTool:          gitTool,
 	})
 
 	apply := func(next config.Config) (applied, restart []string) {
@@ -270,6 +278,17 @@ func applyConfig(curr *config.Config, next config.Config, pp *pushpuppet.PushPup
 			curr.Sandbox.Exec.Deny = next.Sandbox.Exec.Deny
 			applied = append(applied, "command policy")
 		}
+	}
+	if d.Tools {
+		httpTool := dtools.NewHTTP(next.Tools.Http, func(host string) bool {
+			return pp.ConfirmFor(fmt.Sprintf("allow http request to new host %q", host))
+		})
+		gitTool := dtools.NewGit(next.Sandbox.Root, next.Tools.Git)
+		pp.SetHTTPTool(httpTool)
+		pp.SetGitTool(gitTool)
+		pp.SetExecOptIn(next.Sandbox.Exec.OptIn)
+		curr.Tools = next.Tools
+		applied = append(applied, "tools (http/git)")
 	}
 	if d.Ignore {
 		var m *ignore.Matcher

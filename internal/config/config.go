@@ -59,6 +59,43 @@ type ExecConfig struct {
 	Profile ExecProfile `toml:"profile"`
 	Allow   []string    `toml:"allow"`
 	Deny    []string    `toml:"deny"`
+	// OptIn controls whether the exec_command tool is exposed to the LLM at
+	// all. When false (the default) the tool is not transmitted as available
+	// and every call is refused, so common workloads should use the dedicated
+	// http_request / git tools instead.
+	OptIn bool `toml:"opt_in"`
+}
+
+type HttpConfig struct {
+	Enabled      bool     `toml:"enabled"`
+	AllowedHosts []string `toml:"allowed_hosts"`
+	DeniedHosts  []string `toml:"denied_hosts"`
+	MaxBodyBytes int64    `toml:"max_body_bytes"`
+	TimeoutSecs  int      `toml:"timeout_secs"`
+}
+
+type GitBranchConfig struct {
+	Deny []string `toml:"deny"`
+}
+
+type GitConfig struct {
+	Enabled         bool            `toml:"enabled"`
+	AllowedPush     bool            `toml:"allowed_push"`
+	AllowedPull     bool            `toml:"allowed_pull"`
+	AllowedDiff     bool            `toml:"allowed_diff"`
+	AllowedLog      bool            `toml:"allowed_log"`
+	AllowedAutoMerge bool           `toml:"allowed_auto_merge"`
+	AllowedEditConfig bool          `toml:"allowed_edit_config"`
+	AllowedNewBranch bool           `toml:"allowed_new_branch"`
+	AllowedSwitchBranch bool        `toml:"allowed_switch_branch"`
+	Branch          GitBranchConfig `toml:"branch"`
+	UserName        string          `toml:"user_name"`
+	UserEmail       string          `toml:"user_email"`
+}
+
+type ToolsConfig struct {
+	Http HttpConfig `toml:"http"`
+	Git  GitConfig  `toml:"git"`
 }
 
 type IgnoreConfig struct {
@@ -76,6 +113,7 @@ type Config struct {
 	Sandbox SandboxConfig `toml:"sandbox"`
 	Ignore  IgnoreConfig  `toml:"ignore"`
 	Style   StyleConfig   `toml:"style"`
+	Tools   ToolsConfig   `toml:"tools"`
 }
 
 func defaultConf() *Config {
@@ -109,6 +147,17 @@ func defaultConf() *Config {
 		}, Style: StyleConfig{
 			ThinkingVerbs: []string{
 				"banana munching", "marinating", "concocting", "brewing",
+			},
+		},
+		Tools: ToolsConfig{
+			Http: HttpConfig{
+				Enabled:      true,
+				MaxBodyBytes: 1024 * 1024,
+				TimeoutSecs:  30,
+			},
+			Git: GitConfig{
+				Enabled:  true,
+				Branch:   GitBranchConfig{Deny: []string{"main", "master"}},
 			},
 		},
 	}
@@ -242,6 +291,12 @@ func (c *Config) Validate() error {
 	if err := c.Ignore.Validate(); err != nil {
 		return err
 	}
+	if err := c.Tools.Http.Validate(); err != nil {
+		return err
+	}
+	if err := c.Tools.Git.Validate(); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -342,6 +397,61 @@ func (e *ExecConfig) Validate() error {
 	return nil
 }
 
+func (h *HttpConfig) Validate() error {
+	if h.MaxBodyBytes <= 0 {
+		return fmt.Errorf("tools.http.max_body_bytes must be positive (got %d)", h.MaxBodyBytes)
+	}
+	if h.TimeoutSecs <= 0 {
+		return fmt.Errorf("tools.http.timeout_secs must be positive (got %d)", h.TimeoutSecs)
+	}
+	for _, host := range append(append([]string{}, h.AllowedHosts...), h.DeniedHosts...) {
+		if err := validateHostPattern(host); err != nil {
+			return fmt.Errorf("tools.http host entry %q: %w", host, err)
+		}
+	}
+	return nil
+}
+
+func validateHostPattern(host string) error {
+	if host == "" {
+		return fmt.Errorf("must not be empty")
+	}
+	if strings.ContainsAny(host, " \t\r\n\"'") {
+		return fmt.Errorf("contains whitespace or quotes")
+	}
+	if strings.Contains(host, "://") || strings.ContainsAny(host, "/?#@") {
+		return fmt.Errorf("must be a bare host (optionally with port and leading dot for subdomains), no scheme or path")
+	}
+	return nil
+}
+
+func (g *GitConfig) Validate() error {
+	for _, b := range g.Branch.Deny {
+		if !validBranchPattern(b) {
+			return fmt.Errorf("tools.git.branch.deny entry %q is not a valid branch name or glob", b)
+		}
+	}
+	if g.UserEmail != "" && !strings.Contains(g.UserEmail, "@") {
+		return fmt.Errorf("tools.git.user_email %q does not look like an email address", g.UserEmail)
+	}
+	return nil
+}
+
+// validBranchPattern accepts a plain branch name or a simple glob suffix
+// (e.g. "release/*").
+func validBranchPattern(b string) bool {
+	if b == "" {
+		return false
+	}
+	if strings.ContainsAny(b, " \t\r\n~^:?[]\\") || strings.HasPrefix(b, "/") || strings.HasSuffix(b, "/") || strings.HasSuffix(b, ".") || strings.Contains(b, "..") {
+		return false
+	}
+	if strings.Contains(b, "*") {
+		return strings.Count(b, "*") == 1 && strings.HasSuffix(b, "/*")
+	}
+	return true
+}
+
 func (e *ExecConfig) Limits() (cpuSec, memMB, fileMB int) {
 	switch e.Profile {
 	case Strict:
@@ -379,6 +489,7 @@ func apiKeyEnvName(p Provider) string {
 
 type Diff struct {
 	Provider, Model, Verbs, MaxTokens, MaxToolRounds, ScrubPII, ExecLimits, CmdPolicy, Ignore, ColorScheme bool
+	Tools                                                                                               bool
 	sandboxRoot, sandboxDirs, denyFiles, maxFileSize, SuppressPrivacyWarning                               bool
 }
 
@@ -398,6 +509,7 @@ func (c *Config) Diff(next *Config) Diff {
 		CmdPolicy:              !equalStrings(next.Sandbox.Exec.Allow, c.Sandbox.Exec.Allow) || !equalStrings(next.Sandbox.Exec.Deny, c.Sandbox.Exec.Deny),
 		Ignore:                 next.Ignore.Mode != c.Ignore.Mode || !equalStrings(next.Ignore.Files, c.Ignore.Files),
 		ColorScheme:            !equalIntMap(next.Style.ColorScheme, c.Style.ColorScheme),
+		Tools:                  !toolsEqual(next.Tools, c.Tools),
 		sandboxRoot:            next.Sandbox.Root != c.Sandbox.Root,
 		sandboxDirs:            !equalStrings(next.Sandbox.AdditionalDirs, c.Sandbox.AdditionalDirs),
 		denyFiles:              !equalStrings(next.Sandbox.DenyFiles, c.Sandbox.DenyFiles),
@@ -434,6 +546,26 @@ func equalStrings(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+func toolsEqual(a, b ToolsConfig) bool {
+	return a.Http.Enabled == b.Http.Enabled &&
+		equalStrings(a.Http.AllowedHosts, b.Http.AllowedHosts) &&
+		equalStrings(a.Http.DeniedHosts, b.Http.DeniedHosts) &&
+		a.Http.MaxBodyBytes == b.Http.MaxBodyBytes &&
+		a.Http.TimeoutSecs == b.Http.TimeoutSecs &&
+		a.Git.Enabled == b.Git.Enabled &&
+		a.Git.AllowedPush == b.Git.AllowedPush &&
+		a.Git.AllowedPull == b.Git.AllowedPull &&
+		a.Git.AllowedDiff == b.Git.AllowedDiff &&
+		a.Git.AllowedLog == b.Git.AllowedLog &&
+		a.Git.AllowedAutoMerge == b.Git.AllowedAutoMerge &&
+		a.Git.AllowedEditConfig == b.Git.AllowedEditConfig &&
+		a.Git.AllowedNewBranch == b.Git.AllowedNewBranch &&
+		a.Git.AllowedSwitchBranch == b.Git.AllowedSwitchBranch &&
+		equalStrings(a.Git.Branch.Deny, b.Git.Branch.Deny) &&
+		a.Git.UserName == b.Git.UserName &&
+		a.Git.UserEmail == b.Git.UserEmail
 }
 
 func equalIntMap(a, b map[string]int) bool {

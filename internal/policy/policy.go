@@ -2,6 +2,7 @@ package policy
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"strings"
 )
@@ -46,7 +47,7 @@ func NewCmdPolicy(allowlist, deny []string) (*CmdPolicy, error) {
 	}
 	compiled := make([]*regexp.Regexp, 0, len(deny))
 	for _, p := range deny {
-		re, err := regexp.Compile(p)
+		re, err := compilePattern(p)
 		if err != nil {
 			return nil, fmt.Errorf("compiling deny pattern %q: %w", p, err)
 		}
@@ -54,7 +55,7 @@ func NewCmdPolicy(allowlist, deny []string) (*CmdPolicy, error) {
 	}
 	allowed := make(map[string]bool, len(allowlist))
 	for _, a := range allowlist {
-		allowed[a] = true
+		allowed[path.Base(a)] = true
 	}
 	return &CmdPolicy{
 		Allowlist:     allowlist,
@@ -63,6 +64,18 @@ func NewCmdPolicy(allowlist, deny []string) (*CmdPolicy, error) {
 		allowedParsed: allowed,
 		requireAllow:  len(allowlist) > 0,
 	}, nil
+}
+
+// compilePattern compiles a deny entry. Entries without regex metacharacters
+// are treated as literal command names and anchored to word boundaries, so
+// denying "rg" matches the rg command but not "large" or "argparse".
+const regexMeta = `\^$.|?*+()[]{}'"`
+
+func compilePattern(p string) (*regexp.Regexp, error) {
+	if !strings.ContainsAny(p, regexMeta) {
+		return regexp.Compile(`\b` + regexp.QuoteMeta(p) + `\b`)
+	}
+	return regexp.Compile(p)
 }
 
 func (p *CmdPolicy) Check(cmd string) error {
@@ -84,16 +97,36 @@ func (p *CmdPolicy) Check(cmd string) error {
 	return nil
 }
 
+// firstToken extracts the command name: leading VAR=value assignments are
+// skipped and an absolute path is reduced to its base name.
 func firstToken(cmd string) string {
 	trim := strings.TrimSpace(cmd)
-	if trim == "" {
-		return ""
+	for {
+		i := strings.IndexAny(trim, " \t")
+		tok := trim
+		if i >= 0 {
+			tok = trim[:i]
+		}
+		if !isEnvAssignment(tok) {
+			return path.Base(tok)
+		}
+		if i < 0 {
+			return ""
+		}
+		trim = strings.TrimLeft(trim[i:], " \t")
 	}
-	for i := 0; i < len(trim); i++ {
-		c := trim[i]
-		if c == ' ' || c == '\t' {
-			return trim[:i]
+}
+
+func isEnvAssignment(tok string) bool {
+	eq := strings.IndexByte(tok, '=')
+	if eq <= 0 {
+		return false
+	}
+	for i := 0; i < eq; i++ {
+		c := tok[i]
+		if !(c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || i > 0 && c >= '0' && c <= '9') {
+			return false
 		}
 	}
-	return trim
+	return true
 }

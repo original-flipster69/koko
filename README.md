@@ -47,14 +47,17 @@ If koko is launched by a user with root privileges (effective UID 0), it prints 
 
 Shell commands run through `exec_command` are gated by a regex-based policy:
 
+- **Opt-in only** — `exec_command` is **not exposed to the LLM by default**. Set `sandbox.exec.opt_in = true` to transmit the tool at all; without it, every call is refused and the tool doesn't appear in the model's tool list. Common workloads should use the dedicated `http_request` and `git` tools instead (see below), which are pre-hardened by definition.
+- **Stripped environment** — commands run in a subprocess whose environment is replaced with a minimal hardened set (`PATH`, `HOME=/tmp`, locale, `TMPDIR`, `TERM=dumb`); no API keys or other inherited variables are visible to the command.
 - **Default deny list** covers privilege escalation (`sudo`, `su`), remote network (`ssh`, `scp`, `nc`, `telnet`), shell evaluation (`eval`, `source`, backticks, `$(…)`), pipe-to-shell (`curl|sh`, `wget|sh`), and other classic footguns.
-- **Optional allowlist** — when set, the first token of every command must appear in the list. Deny patterns take precedence.
+- **Optional allowlist** — when set, the first token of every command (the command name: `VAR=value` prefixes are skipped and absolute paths are reduced to their base name) must appear in the list. Deny patterns take precedence.
+- **Smarter matching** — allowlist entries and plain (non-regex) deny entries match whole command words only: denying `rg` blocks the `rg` command but not `large` or `argparse`. Entries containing regex metacharacters are still treated as regexes.
 - **User confirmation** — every `exec_command` invocation prompts for explicit approval before running.
 - **Exec hardening** — commands run with `ulimit` caps on CPU seconds, memory, and output file size. Stdout/stderr are bounded.
 
 ### Available Tools
 
-The push puppet has 9 tools, all mediated through the sandbox:
+The push puppet's tools, all mediated through the sandbox:
 
 **Files**
 
@@ -68,11 +71,23 @@ The push puppet has 9 tools, all mediated through the sandbox:
 | `list_dir` | List directory contents with optional recursive tree |
 | `search_files` | Pattern search across files with context lines |
 
-**Shell**
+**Shell** (opt-in: `sandbox.exec.opt_in = true`)
 
 | Tool | Description |
 |------|-------------|
-| `exec_command` | Run a shell command (policy-gated, requires user confirmation) |
+| `exec_command` | Run a shell command (policy-gated, stripped env, requires user confirmation). Not transmitted to the LLM unless opted in. |
+
+**HTTP** (`tools.http.enabled`, default on)
+
+| Tool | Description |
+|------|-------------|
+| `http_request` | HTTPS GET/POST/PUT/PATCH/DELETE/HEAD with host allow/deny lists. IP literals and local hosts are always blocked; only `https://`; redirects re-checked; new hosts ask for confirmation once per session (`tools.http.allowed_hosts` / `denied_hosts`). |
+
+**Git** (`tools.git.enabled`, default on — pure-Go library, no git CLI)
+
+| Tool | Description |
+|------|-------------|
+| `git` | `status`/`add`/`commit` always available; `push`, `pull`, `diff`, `log`, branch create/switch, and local config edits are individually gated (`tools.git.allowed_*`). Pushes to `tools.git.branch.deny` branches (default `main`, `master`) are always blocked. Custom commit identity via `tools.git.user_name` / `user_email`. |
 
 **Planning**
 
@@ -266,8 +281,32 @@ suppress_elevated_warning = false   # set true to skip the root/elevated-privile
 
 [sandbox.exec]
 profile = "default"
+opt_in = false   # expose exec_command to the LLM at all (default false)
 allow = []
 deny = []
+
+[tools.http]
+enabled = true
+allowed_hosts = []
+denied_hosts = []
+max_body_bytes = 1048576
+timeout_secs = 30
+
+[tools.git]
+enabled = true
+allowed_push = false
+allowed_pull = false
+allowed_diff = false
+allowed_log = false
+allowed_auto_merge = false
+allowed_edit_config = false
+allowed_new_branch = false
+allowed_switch_branch = false
+
+[tools.git.branch]
+deny = ["main", "master"]
+
+# tools.git.user_name / tools.git.user_email set a custom commit identity.
 
 [ignore]
 mode = "gitignore"

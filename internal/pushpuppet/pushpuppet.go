@@ -26,6 +26,7 @@ import (
 	"github.com/original-flipster69/koko/internal/privacy"
 	"github.com/original-flipster69/koko/internal/provider"
 	"github.com/original-flipster69/koko/internal/sandbox"
+	dtools "github.com/original-flipster69/koko/internal/tools"
 	"github.com/original-flipster69/koko/internal/ui"
 )
 
@@ -53,6 +54,9 @@ type PushPuppet struct {
 	execCPUSecs      int
 	execMemoryMB     int
 	execMaxFileMB    int
+	execOptIn        bool
+	httpTool         *dtools.HTTP
+	gitTool          *dtools.Git
 	suppressSpinner  bool
 
 	mu              sync.Mutex
@@ -189,6 +193,35 @@ func (p *PushPuppet) SetCmdPolicy(pol *policy.CmdPolicy) {
 	p.cmdPolicy = pol
 }
 
+func (p *PushPuppet) SetExecOptIn(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.execOptIn = on
+	p.tools = p.buildTools()
+}
+
+func (p *PushPuppet) SetHTTPTool(t *dtools.HTTP) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.httpTool = t
+	p.tools = p.buildTools()
+}
+
+func (p *PushPuppet) SetGitTool(t *dtools.Git) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.gitTool = t
+	p.tools = p.buildTools()
+}
+
+// ConfirmFor runs the user-confirmation callback from outside the run loop.
+func (p *PushPuppet) ConfirmFor(action string) bool {
+	p.mu.Lock()
+	cf := p.confirm
+	p.mu.Unlock()
+	return cf != nil && cf(action)
+}
+
 func (p *PushPuppet) SetOutboundFilters(f []OutboundFilter) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -267,6 +300,9 @@ type Options struct {
 	ExecCPUSeconds   int
 	ExecMemoryMB     int
 	ExecMaxFileMB    int
+	ExecOptIn        bool
+	HTTPTool         *dtools.HTTP
+	GitTool          *dtools.Git
 }
 
 func New(p provider.Provider, sb *sandbox.Sandbox, out io.Writer, confirm confirmFunc, opts Options) *PushPuppet {
@@ -289,6 +325,9 @@ func New(p provider.Provider, sb *sandbox.Sandbox, out io.Writer, confirm confir
 		execCPUSecs:      opts.ExecCPUSeconds,
 		execMemoryMB:     opts.ExecMemoryMB,
 		execMaxFileMB:    opts.ExecMaxFileMB,
+		execOptIn:        opts.ExecOptIn,
+		httpTool:         opts.HTTPTool,
+		gitTool:          opts.GitTool,
 		pendingInput:     make(chan string, MaxQueuedPrompts),
 	}
 	if c, ok := p.(provider.TokenCounter); ok {
@@ -987,6 +1026,9 @@ func (p *PushPuppet) verifyCmd(ctx context.Context, tc provider.ToolCall) string
 }
 
 func (p *PushPuppet) execCmd(ctx context.Context, tc provider.ToolCall) string {
+	if !p.execOptIn {
+		return "error: exec_command is not enabled — set sandbox.exec.opt_in = true in the config to expose this tool. Prefer the dedicated http_request and git tools for those workloads."
+	}
 	if err := p.requireArgs(tc, "command"); err != nil {
 		return fmt.Sprintf("error: %v", err)
 	}

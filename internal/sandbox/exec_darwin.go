@@ -24,6 +24,8 @@ func (s *Sandbox) WrapExec(ctx execContext, shellCmd string) *exec.Cmd {
 	if !ExecAvailable() {
 		return exec.CommandContext(ctx.Ctx, "sh", "-c", shellCmd)
 	}
+	// sandbox-exec's profile already denies network; combined with the stripped
+	// environment (MinimalEnv) the subprocess cannot leak inherited secrets.
 	kokoDir := filepath.Join(s.root, ".koko")
 	profile := fmt.Sprintf(`(version 1)
 (allow default)
@@ -36,5 +38,11 @@ func (s *Sandbox) WrapExec(ctx execContext, shellCmd string) *exec.Cmd {
 (deny network*)
 (allow network* (local ip) (remote unix-socket))
 `, s.root, kokoDir, kokoDir)
-	return exec.CommandContext(ctx.Ctx, "sandbox-exec", "-p", profile, "sh", "-c", shellCmd)
+	return strippedCmd(ctx, "sandbox-exec", "-p", profile, "sh", "-c", shellCmd)
+}
+
+func strippedCmd(ctx execContext, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx.Ctx, name, args...)
+	cmd.Env = ctx.Env
+	return cmd
 }

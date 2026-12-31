@@ -76,13 +76,85 @@ suppress_privacy_warning = false
 #   off        (no limits)
 profile = "default"
 
-# Optional allowlist: if non-empty, the first token of every command must be in
-# this list. Deny patterns still take precedence.
+# opt_in controls whether the exec_command tool is exposed to the LLM at all.
+# Default false: the tool is not even transmitted as available and every call
+# is refused. Common workloads should use the dedicated http_request and git
+# tools instead, which are pre-hardened by definition. Set true to opt in.
+opt_in = false
+
+# Optional allowlist: if non-empty, the first token of every command (the
+# command name, after skipping VAR=value prefixes and resolving absolute
+# paths to their base name) must be in this list. Deny patterns still take
+# precedence.
 allow = []
 
 # Extra deny patterns, added on top of the built-in safety denylist
-# (sudo, ssh, eval, curl|sh, ...).
+# (sudo, ssh, eval, curl|sh, ...). Plain names (no regex metacharacters) are
+# matched as whole words only, so denying "rg" blocks the rg command but not
+# "large" or "argparse". Entries with metacharacters are treated as regexes.
 deny = []
+
+[tools.http]
+# Master switch for the http_request tool. When false, the tool is not
+# transmitted to the LLM at all. Default: true.
+enabled = true
+
+# Allowlist of hosts the tool may contact. When non-empty, only these hosts
+# (and their subdomains) are reachable. Entries are bare hosts, optionally
+# with a port; a leading "*." or "." matches subdomains. Hosts on this list
+# count as pre-approved (no per-host confirmation prompt).
+# Default: [] (any non-denied, non-local hostname, subject to first-use
+# confirmation).
+allowed_hosts = []
+
+# Denylist of hosts that are always blocked, checked before the allowlist.
+# Same format as allowed_hosts. Denied entries win over allowed ones.
+denied_hosts = []
+
+# Direct IP literals (v4/v6) and local names (localhost, *.local,
+# *.localhost, *.internal) are ALWAYS blocked, regardless of these lists.
+# Only https:// URLs are allowed; redirects are re-checked against the same
+# policy.
+
+# Max request/response body size in bytes. Default: 1 MiB.
+max_body_bytes = 1048576
+
+# Per-request timeout in seconds. Default: 30.
+timeout_secs = 30
+
+# New hosts (not on allowed_hosts) require a one-time user confirmation before
+# the first request; approval is remembered for the session.
+
+[tools.git]
+# Master switch for the git tool (implemented with a pure-Go git library, not
+# the git CLI). When false, the tool is not transmitted to the LLM at all.
+# Default: true.
+enabled = true
+
+# status, add and commit are always available when the tool is enabled.
+# Everything else is opt-in per operation:
+allowed_push = false            # allow git push
+allowed_pull = false            # allow git pull (fast-forward only)
+allowed_diff = false            # allow git diff
+allowed_log = false             # allow git log
+allowed_auto_merge = false      # allow automatic merge resolution on pull
+                                # (diverged histories still require manual
+                                # resolution; go-git cannot auto-resolve conflicts)
+allowed_edit_config = false     # allow editing LOCAL repo config
+                                # (only user.name / user.email)
+allowed_new_branch = false      # allow creating branches
+allowed_switch_branch = false   # allow switching branches
+
+[tools.git.branch]
+# Branches that are always protected: pushes and branch operations targeting
+# them are blocked. Default: ["main", "master"] — this is what thwarts
+# accidental pushes to the default branch. Entries may be plain names or
+# "prefix/*" globs.
+deny = ["main", "master"]
+
+# Custom author identity used for commits instead of the repo/global config.
+# user_name = "Koko Bot"
+# user_email = "koko@localhost"
 
 [ignore]
 # How to decide which files are hidden from listing/search/vision.

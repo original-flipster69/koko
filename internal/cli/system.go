@@ -65,7 +65,24 @@ func (c configCmd) do(opts cmdOpts) string {
 	b.WriteString(scheme.Info("session", fmt.Sprintf("%d max tokens", c.cfg.Llm.MaxSessTokens)) + "\n")
 	b.WriteString(scheme.Info("rounds", fmt.Sprintf("%d max tool rounds", c.cfg.Llm.MaxToolRounds)) + "\n")
 	cpuSec, memMB, fileMB := c.cfg.Sandbox.Exec.Limits()
-	b.WriteString(scheme.Info("exec", fmt.Sprintf("%s (%ds cpu, %dMB mem, %dMB file)", c.cfg.Sandbox.Exec.Profile, cpuSec, memMB, fileMB)) + "\n")
+	execLine := fmt.Sprintf("%s (%ds cpu, %dMB mem, %dMB file)", c.cfg.Sandbox.Exec.Profile, cpuSec, memMB, fileMB)
+	if !c.cfg.Sandbox.Exec.OptIn {
+		execLine += ", exec_command opt-in off"
+	}
+	b.WriteString(scheme.Info("exec", execLine) + "\n")
+	httpState := "disabled"
+	if c.cfg.Tools.Http.Enabled {
+		httpState = "enabled"
+		if n := len(c.cfg.Tools.Http.AllowedHosts); n > 0 {
+			httpState = fmt.Sprintf("enabled, %d allowed host(s)", n)
+		}
+	}
+	b.WriteString(scheme.Info("http", httpState) + "\n")
+	gitState := "disabled"
+	if c.cfg.Tools.Git.Enabled {
+		gitState = "enabled"
+	}
+	b.WriteString(scheme.Info("git", gitState) + "\n")
 	b.WriteString(scheme.Info("scrub_pii", fmt.Sprintf("%v", c.cfg.Sandbox.ScrubPII)) + "\n")
 	b.WriteString(scheme.Info("verbs", strings.Join(c.cfg.Style.ThinkingVerbs, ", ")) + "\n")
 	b.WriteString(scheme.Info("config", config.Path(c.kokoDir)))

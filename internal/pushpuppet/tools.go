@@ -14,6 +14,9 @@ type tool struct {
 	ReadOnly    bool
 	AutoVerify  bool
 	Quiet       bool
+	// Gated, when set, decides whether the tool is transmitted to the LLM at
+	// all (e.g. exec_command is opt-in, http/git can be disabled).
+	Gated       func(*PushPuppet) bool
 	Handler     func(*PushPuppet, context.Context, provider.ToolCall) string
 }
 
@@ -134,9 +137,10 @@ var tools = []tool{
 	},
 	{
 		Name:        "exec_command",
-		Description: "Execute a shell command and return its output. Runs in the sandbox root directory. Requires user approval.",
+		Description: "Execute a shell command and return its output. Runs in the sandbox root directory with a stripped environment. Requires user approval. Only available when sandbox.exec.opt_in = true.",
 		Verb:        "⚡ running",
 		Quiet:       true,
+		Gated:       func(p *PushPuppet) bool { return p.execOptIn },
 		Handler:     (*PushPuppet).execCmd,
 		Params: provider.Schema{
 			Type: "object",
@@ -144,6 +148,46 @@ var tools = []tool{
 				"command": provider.StringParam("The shell command to execute"),
 			},
 			Required: []string{"command"},
+		},
+	},
+	{
+		Name:        "http_request",
+		Description: "Perform an HTTPS request (GET, POST, PUT, PATCH, DELETE, HEAD) to an external host and return status, headers, and a bounded body. Hosts must pass the tools.http allow/deny policy; IP addresses and local hosts are never contacted; new hosts require user approval. Disabled entirely when tools.http.enabled = false.",
+		Verb:        "🌐 requesting",
+		Gated:       func(p *PushPuppet) bool { return p.httpTool != nil && p.httpTool.Enabled() },
+		Handler:     (*PushPuppet).httpRequest,
+		Params: provider.Schema{
+			Type: "object",
+			Properties: map[string]provider.Property{
+				"method":  provider.StringParam("HTTP method: GET, POST, PUT, PATCH, DELETE, or HEAD"),
+				"url":     provider.StringParam("Full https:// URL to request"),
+				"body":    provider.StringParam("Optional request body (for POST/PUT/PATCH)"),
+				"headers": provider.StringParam("Optional extra headers as a JSON object, e.g. {\"Accept\": \"application/json\"}"),
+			},
+			Required: []string{"method", "url"},
+		},
+	},
+	{
+		Name:        "git",
+		Description: "Run a git operation in the sandbox repo using the built-in git library (no git CLI). Supported operations: status, add, commit, push, pull, diff, log, branch (create/switch), config (local user.name/user.email only). Per-operation permissions and default-branch push protection come from the tools.git config. Disabled entirely when tools.git.enabled = false.",
+		Verb:        "⑂ git",
+		Gated:       func(p *PushPuppet) bool { return p.gitTool != nil && p.gitTool.Enabled() },
+		Handler:     (*PushPuppet).gitOp,
+		Params: provider.Schema{
+			Type: "object",
+			Properties: map[string]provider.Property{
+				"op":      provider.StringParam("Operation: status | add | commit | push | pull | diff | log | branch | config"),
+				"path":    provider.StringParam("For add/diff: file path (or empty for all changes)"),
+				"message": provider.StringParam("For commit: commit message"),
+				"remote":  provider.StringParam("For push/pull: remote name (default \"origin\")"),
+				"branch":  provider.StringParam("For push/branch: branch name"),
+				"action":  provider.StringParam("For branch: \"create\" or \"switch\""),
+				"staged":  provider.BoolParam("For diff: show staged changes (HEAD vs index) instead of unstaged", ptr(false)),
+				"limit":   provider.StringParam("For log: max entries (default 100)"),
+				"key":     provider.StringParam("For config: user.name or user.email"),
+				"value":   provider.StringParam("For config: the value to set"),
+			},
+			Required: []string{"op"},
 		},
 	},
 	{
@@ -207,6 +251,9 @@ func (p *PushPuppet) buildTools() []provider.ToolDef {
 		if t.Name == "verify" && p.verifier == nil {
 			continue
 		}
+		if t.Gated != nil && !t.Gated(p) {
+			continue
+		}
 		out = append(out, provider.ToolDef{
 			Name:        t.Name,
 			Description: t.Description,
@@ -225,5 +272,7 @@ var toolSymbols = map[string]string{
 	"list_dir":        "≡",
 	"search_files":    "⌕",
 	"exec_command":    "⚡",
+	"http_request":    "🌐",
+	"git":             "⑂",
 	"verify":          "✔",
 }

@@ -205,3 +205,70 @@ func TestEmptyCommand(t *testing.T) {
 		t.Error("expected error for whitespace-only command with allowlist")
 	}
 }
+
+func TestPlainDenyEntriesMatchWholeWordsOnly(t *testing.T) {
+	pol, err := NewCmdPolicy(nil, []string{"rg"})
+	if err != nil {
+		t.Fatalf("NewCmdPolicy: %v", err)
+	}
+
+	blocked := []string{"rg pattern .", "rg -i foo", "/usr/bin/rg x"}
+	for _, cmd := range blocked {
+		if err := pol.Check(cmd); err == nil {
+			t.Errorf("expected %q to be denied by literal 'rg' entry", cmd)
+		}
+	}
+
+	allowed := []string{"echo large argparse", "grep -r pattern .", "cat margin.txt", "cargo build"}
+	for _, cmd := range allowed {
+		if err := pol.Check(cmd); err != nil {
+			t.Errorf("expected %q to pass (substring 'rg' must not match), got: %v", cmd, err)
+		}
+	}
+}
+
+func TestRegexDenyEntriesStillWork(t *testing.T) {
+	pol, err := NewCmdPolicy(nil, []string{`\brm\s+-rf?\s+/`})
+	if err != nil {
+		t.Fatalf("NewCmdPolicy: %v", err)
+	}
+	if err := pol.Check("rm -rf /etc"); err == nil {
+		t.Error("expected rm -rf /etc to be denied")
+	}
+	if err := pol.Check("rm file.txt"); err != nil {
+		t.Errorf("expected plain rm to pass, got: %v", err)
+	}
+}
+
+func TestAllowlistMatchesCommandNameNotSubstring(t *testing.T) {
+	pol, err := NewCmdPolicy([]string{"rg"}, nil)
+	if err != nil {
+		t.Fatalf("NewCmdPolicy: %v", err)
+	}
+
+	if err := pol.Check("rg foo"); err != nil {
+		t.Errorf("expected rg to pass allowlist, got: %v", err)
+	}
+	if err := pol.Check("/usr/local/bin/rg foo"); err != nil {
+		t.Errorf("expected absolute path to rg to pass via base name, got: %v", err)
+	}
+	if err := pol.Check("grep rg foo"); err == nil {
+		t.Error("expected grep (not allowlisted) to be blocked even though args contain rg")
+	}
+	if err := pol.Check("echo rg"); err == nil {
+		t.Error("expected echo to be blocked even though arg is rg")
+	}
+}
+
+func TestAllowlistSkipsEnvAssignments(t *testing.T) {
+	pol, err := NewCmdPolicy([]string{"go"}, nil)
+	if err != nil {
+		t.Fatalf("NewCmdPolicy: %v", err)
+	}
+	if err := pol.Check("GOFLAGS=-mod=mod go build ./..."); err != nil {
+		t.Errorf("expected env-prefixed go build to pass, got: %v", err)
+	}
+	if err := pol.Check("FOO=bar /bin/ls"); err == nil {
+		t.Error("expected env-prefixed /bin/ls to be blocked (ls not allowlisted)")
+	}
+}
