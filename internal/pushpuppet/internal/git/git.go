@@ -68,74 +68,6 @@ func (g *Git) Status() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return g.status(r)
-}
-
-func (g *Git) Add(path string) (string, error) {
-	r, err := g.openRepo()
-	if err != nil {
-		return "", err
-	}
-	return g.add(r, path)
-}
-
-func (g *Git) Commit(message string) (string, error) {
-	r, err := g.openRepo()
-	if err != nil {
-		return "", err
-	}
-	return g.commit(r, message)
-}
-
-func (g *Git) Push(ctx context.Context, remote, branch string) (string, error) {
-	r, err := g.openRepo()
-	if err != nil {
-		return "", err
-	}
-	return g.push(ctx, r, remote, branch)
-}
-
-func (g *Git) Pull(ctx context.Context, remote string) (string, error) {
-	r, err := g.openRepo()
-	if err != nil {
-		return "", err
-	}
-	return g.pull(ctx, r, remote)
-}
-
-func (g *Git) Diff(ctx context.Context, path string, staged bool) (string, error) {
-	r, err := g.openRepo()
-	if err != nil {
-		return "", err
-	}
-	return g.diff(ctx, r, path, staged)
-}
-
-func (g *Git) Log(limit string) (string, error) {
-	r, err := g.openRepo()
-	if err != nil {
-		return "", err
-	}
-	return g.log(r, limit)
-}
-
-func (g *Git) Branch(action, name string) (string, error) {
-	r, err := g.openRepo()
-	if err != nil {
-		return "", err
-	}
-	return g.branch(r, map[string]string{"action": action, "name": name})
-}
-
-func (g *Git) EditConfig(key, value string) (string, error) {
-	r, err := g.openRepo()
-	if err != nil {
-		return "", err
-	}
-	return g.editConfig(r, key, value)
-}
-
-func (g *Git) status(r *git.Repository) (string, error) {
 	w, err := r.Worktree()
 	if err != nil {
 		return "", err
@@ -171,7 +103,11 @@ func (g *Git) status(r *git.Repository) (string, error) {
 	return b.String(), nil
 }
 
-func (g *Git) add(r *git.Repository, path string) (string, error) {
+func (g *Git) Add(path string) (string, error) {
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
+	}
 	w, err := r.Worktree()
 	if err != nil {
 		return "", err
@@ -191,9 +127,13 @@ func (g *Git) add(r *git.Repository, path string) (string, error) {
 	return fmt.Sprintf("staged %s", path), nil
 }
 
-func (g *Git) commit(r *git.Repository, message string) (string, error) {
+func (g *Git) Commit(message string) (string, error) {
 	if strings.TrimSpace(message) == "" {
 		return "", fmt.Errorf("commit message must not be empty")
+	}
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
 	}
 	w, err := r.Worktree()
 	if err != nil {
@@ -214,9 +154,13 @@ func (g *Git) commit(r *git.Repository, message string) (string, error) {
 	return fmt.Sprintf("committed %s", hash.String()[:7]), nil
 }
 
-func (g *Git) push(ctx context.Context, r *git.Repository, remote, branch string) (string, error) {
+func (g *Git) Push(ctx context.Context, remote, branch string) (string, error) {
 	if !g.cfg.AllowedPush {
 		return "", fmt.Errorf("push is not allowed (tools.git.allowed_push = false)")
+	}
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
 	}
 	if remote == "" {
 		remote = "origin"
@@ -237,7 +181,7 @@ func (g *Git) push(ctx context.Context, r *git.Repository, remote, branch string
 	if err := g.checkBranchAllowed(refName.Short()); err != nil {
 		return "", err
 	}
-	err := r.PushContext(ctx, &git.PushOptions{
+	err = r.PushContext(ctx, &git.PushOptions{
 		RemoteName: remote,
 		RefSpecs:   []gitcfg.RefSpec{gitcfg.RefSpec(refName.String() + ":" + refName.String())},
 	})
@@ -250,9 +194,13 @@ func (g *Git) push(ctx context.Context, r *git.Repository, remote, branch string
 	return fmt.Sprintf("pushed %s to %s", refName.Short(), remote), nil
 }
 
-func (g *Git) pull(ctx context.Context, r *git.Repository, remote string) (string, error) {
+func (g *Git) Pull(ctx context.Context, remote string) (string, error) {
 	if !g.cfg.AllowedPull {
 		return "", fmt.Errorf("pull is not allowed (tools.git.allowed_pull = false)")
+	}
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
 	}
 	if remote == "" {
 		remote = "origin"
@@ -277,9 +225,13 @@ func (g *Git) pull(ctx context.Context, r *git.Repository, remote string) (strin
 	}
 }
 
-func (g *Git) diff(ctx context.Context, r *git.Repository, path string, staged bool) (string, error) {
+func (g *Git) Diff(ctx context.Context, path string, staged bool) (string, error) {
 	if !g.cfg.AllowedDiff {
 		return "", fmt.Errorf("diff is not allowed (tools.git.allowed_diff = false)")
+	}
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
 	}
 	w, err := r.Worktree()
 	if err != nil {
@@ -327,9 +279,13 @@ func (g *Git) diff(ctx context.Context, r *git.Repository, path string, staged b
 	return out, nil
 }
 
-func (g *Git) log(r *git.Repository, limit string) (string, error) {
+func (g *Git) Log(limit string) (string, error) {
 	if !g.cfg.AllowedLog {
 		return "", fmt.Errorf("log is not allowed (tools.git.allowed_log = false)")
+	}
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
 	}
 	n := gitMaxLogEntries
 	if limit != "" {
@@ -368,15 +324,17 @@ func (g *Git) log(r *git.Repository, limit string) (string, error) {
 	return b.String(), nil
 }
 
-func (g *Git) branch(r *git.Repository, args map[string]string) (string, error) {
-	name := args["name"]
+func (g *Git) Branch(action, name string) (string, error) {
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
+	}
 	if name == "" {
 		return "", fmt.Errorf("branch name required")
 	}
 	if err := g.checkBranchAllowed(name); err != nil {
 		return "", err
 	}
-	action := args["action"]
 	switch action {
 	case "create":
 		if !g.cfg.AllowedNewBranch {
@@ -408,12 +366,16 @@ func (g *Git) branch(r *git.Repository, args map[string]string) (string, error) 
 	}
 }
 
-func (g *Git) editConfig(r *git.Repository, key, value string) (string, error) {
+func (g *Git) EditConfig(key, value string) (string, error) {
 	if !g.cfg.AllowedEditConfig {
 		return "", fmt.Errorf("editing git config is not allowed (tools.git.allowed_edit_config = false)")
 	}
 	if key == "" {
 		return "", fmt.Errorf("config key required (local repository config only)")
+	}
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
 	}
 	cfg, err := r.Config()
 	if err != nil {
