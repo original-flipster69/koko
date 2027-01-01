@@ -135,10 +135,6 @@ func Run(opts Flags) error {
 	}
 
 	cpuSec, memMB, fileMB := cfg.Sandbox.Exec.Limits()
-	httpTool := pushpuppet.NewHTTP(cfg.Tools.Http, func(host string) bool {
-		return confirm(fmt.Sprintf("allow http request to new host %q", host))
-	})
-	gitTool := pushpuppet.NewGit(sb.Root(), cfg.Tools.Git)
 	a := pushpuppet.New(llm, sb, os.Stdout, confirm, pushpuppet.Options{
 		CmdPolicy:        cmdPolicy,
 		Ignore:           ignoreMatch,
@@ -154,8 +150,7 @@ func Run(opts Flags) error {
 		ExecMemoryMB:     memMB,
 		ExecMaxFileMB:    fileMB,
 		ExecOptIn:        cfg.Sandbox.Exec.OptIn,
-		HTTPTool:         httpTool,
-		GitTool:          gitTool,
+		Tools:            cfg.Tools,
 	})
 
 	apply := func(next config.Config) (applied, restart []string) {
@@ -279,12 +274,7 @@ func applyConfig(curr *config.Config, next config.Config, pp *pushpuppet.PushPup
 		}
 	}
 	if d.Tools {
-		httpTool := pushpuppet.NewHTTP(next.Tools.Http, func(host string) bool {
-			return pp.ConfirmFor(fmt.Sprintf("allow http request to new host %q", host))
-		})
-		gitTool := pushpuppet.NewGit(next.Sandbox.Root, next.Tools.Git)
-		pp.SetHTTPTool(httpTool)
-		pp.SetGitTool(gitTool)
+		pp.SetTools(next.Tools)
 		pp.SetExecOptIn(next.Sandbox.Exec.OptIn)
 		curr.Tools = next.Tools
 		applied = append(applied, "tools (http/git)")

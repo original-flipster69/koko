@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/original-flipster69/koko/internal/config"
 	"github.com/original-flipster69/koko/internal/diff"
 	"github.com/original-flipster69/koko/internal/editor"
 	"github.com/original-flipster69/koko/internal/ignore"
@@ -199,26 +200,16 @@ func (p *PushPuppet) SetExecOptIn(on bool) {
 	p.tools = p.buildTools()
 }
 
-func (p *PushPuppet) SetHTTPTool(t *HTTP) {
+// SetTools (re)builds the http/git tools from config and refreshes the tool
+// list sent to the LLM. Used by New and by :reload.
+func (p *PushPuppet) SetTools(tc config.ToolsConfig) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.httpTool = t
+	p.httpTool = NewHTTP(tc.Http, func(host string) bool {
+		return p.confirm != nil && p.confirm(fmt.Sprintf("allow http request to new host %q", host))
+	})
+	p.gitTool = NewGit(p.sandbox.Root(), tc.Git)
 	p.tools = p.buildTools()
-}
-
-func (p *PushPuppet) SetGitTool(t *Git) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.gitTool = t
-	p.tools = p.buildTools()
-}
-
-// ConfirmFor runs the user-confirmation callback from outside the run loop.
-func (p *PushPuppet) ConfirmFor(action string) bool {
-	p.mu.Lock()
-	cf := p.confirm
-	p.mu.Unlock()
-	return cf != nil && cf(action)
 }
 
 func (p *PushPuppet) SetOutboundFilters(f []OutboundFilter) {
@@ -300,8 +291,7 @@ type Options struct {
 	ExecMemoryMB     int
 	ExecMaxFileMB    int
 	ExecOptIn        bool
-	HTTPTool         *HTTP
-	GitTool          *Git
+	Tools            config.ToolsConfig
 }
 
 func New(p provider.Provider, sb *sandbox.Sandbox, out io.Writer, confirm confirmFunc, opts Options) *PushPuppet {
@@ -325,10 +315,9 @@ func New(p provider.Provider, sb *sandbox.Sandbox, out io.Writer, confirm confir
 		execMemoryMB:     opts.ExecMemoryMB,
 		execMaxFileMB:    opts.ExecMaxFileMB,
 		execOptIn:        opts.ExecOptIn,
-		httpTool:         opts.HTTPTool,
-		gitTool:          opts.GitTool,
 		pendingInput:     make(chan string, MaxQueuedPrompts),
 	}
+	pp.SetTools(opts.Tools)
 	if c, ok := p.(provider.TokenCounter); ok {
 		pp.counter = c
 	}
