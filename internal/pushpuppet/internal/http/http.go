@@ -24,15 +24,11 @@ var allowedMethods = map[string]bool{
 	http.MethodPatch: true, http.MethodDelete: true, http.MethodHead: true,
 }
 
-// HTTP is the hardened HTTP-request tool. Host policy (allow/deny lists,
-// IP/localhost blocking, first-use confirmation) is enforced here, so the
-// tool is safe by construction instead of relying on shell command policy.
 type HTTP struct {
 	cfg      config.HttpConfig
 	confirm  func(host string) bool
 	approved map[string]bool
-	// do performs the request; nil uses a real http.Client. Replaceable in tests.
-	do func(req *http.Request) (*http.Response, error)
+	do       func(req *http.Request) (*http.Response, error)
 }
 
 func NewHTTP(cfg config.HttpConfig, confirm func(host string) bool) *HTTP {
@@ -41,7 +37,6 @@ func NewHTTP(cfg config.HttpConfig, confirm func(host string) bool) *HTTP {
 
 func (h *HTTP) Enabled() bool { return h.cfg.Enabled }
 
-// Request performs a policy-checked HTTP request and returns a bounded summary.
 func (h *HTTP) Request(ctx context.Context, method, rawURL, body string, headers map[string]string) (string, error) {
 	if !h.cfg.Enabled {
 		return "", fmt.Errorf("http tool is disabled (tools.http.enabled = false)")
@@ -155,10 +150,6 @@ func (h *HTTP) Request(ctx context.Context, method, rawURL, body string, headers
 	return b.String(), nil
 }
 
-// checkHost enforces the static host policy: denied hosts always block,
-// IP literals and local names always block, and an allowlist (when set)
-// restricts to listed hosts (suffix match, so "example.com" also covers
-// "api.example.com"; a leading dot requires an exact-or-subdomain match).
 func (h *HTTP) checkHost(host string) error {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	if ip := net.ParseIP(host); ip != nil {
@@ -188,8 +179,6 @@ func (h *HTTP) checkHost(host string) error {
 	return nil
 }
 
-// approveHost asks for confirmation the first time a host is used (unless it
-// is already in the allowed list, which counts as pre-approved).
 func (h *HTTP) approveHost(host string) error {
 	host = strings.ToLower(host)
 	for _, a := range h.cfg.AllowedHosts {

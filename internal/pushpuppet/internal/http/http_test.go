@@ -137,7 +137,6 @@ func TestHTTPRedirectFollowsHostPolicy(t *testing.T) {
 	cfg := testHTTPConfig()
 	cfg.DeniedHosts = []string{"evil.com"}
 	h := NewHTTP(cfg, func(host string) bool { return true })
-	// the same closure the real client's CheckRedirect uses
 	checkRedirect := func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return fmt.Errorf("too many redirects")

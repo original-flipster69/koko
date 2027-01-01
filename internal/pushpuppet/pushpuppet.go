@@ -197,8 +197,6 @@ func (p *PushPuppet) SetExecOptIn(on bool) {
 	p.tools = p.buildTools()
 }
 
-// SetTools (re)builds the http/git tools from config and refreshes the tool
-// list sent to the LLM. Used by New and by :reload.
 func (p *PushPuppet) SetTools(tc config.ToolsConfig) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

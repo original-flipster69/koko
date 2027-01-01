@@ -37,13 +37,9 @@ const (
 	gitMaxStatusEntries = 500
 )
 
-// Git is the hardened git tool. It uses go-git (a pure-Go library), never the
-// git CLI, and enforces per-operation permissions plus default-branch push
-// protection from the config.
 type Git struct {
 	cfg  config.GitConfig
 	root string
-	// open is replaceable in tests.
 	open func() (*git.Repository, error)
 }
 
@@ -59,8 +55,6 @@ func NewGit(root string, cfg config.GitConfig) *Git {
 
 func (g *Git) Enabled() bool { return g.cfg.Enabled }
 
-// Run executes one git operation. op is one of status/add/commit/push/pull/
-// diff/log/branch/config; args carries op-specific parameters.
 func (g *Git) Run(ctx context.Context, op string, args map[string]string) (string, error) {
 	if !g.cfg.Enabled {
 		return "", fmt.Errorf("git tool is disabled (tools.git.enabled = false)")
@@ -235,9 +229,6 @@ func (g *Git) pull(ctx context.Context, r *git.Repository, remote string) (strin
 	}
 }
 
-// diff produces a unified diff of the working tree (or the staged index) against
-// HEAD, optionally limited to a single path. Built from go-git tree diffs, not
-// by shelling out to git.
 func (g *Git) diff(ctx context.Context, r *git.Repository, path string, staged bool) (string, error) {
 	if !g.cfg.AllowedDiff {
 		return "", fmt.Errorf("diff is not allowed (tools.git.allowed_diff = false)")
@@ -394,9 +385,6 @@ func (g *Git) editConfig(r *git.Repository, key, value string) (string, error) {
 	return fmt.Sprintf("set local config %s = %q", key, value), nil
 }
 
-// checkBranchAllowed denies operations on branches listed in
-// tools.git.branch.deny (main/master by default) — this is what thwarts
-// accidental pushes to the default branch.
 func (g *Git) checkBranchAllowed(branch string) error {
 	for _, d := range g.cfg.Branch.Deny {
 		if branch == d || strings.HasPrefix(branch, d+"/") {
@@ -406,14 +394,10 @@ func (g *Git) checkBranchAllowed(branch string) error {
 	return nil
 }
 
-// worktreeSnapshot captures the current state of every tracked file so the
-// diff renderer can read contents without a storer.
 type worktreeSnapshot struct {
 	files map[string][]byte
 }
 
-// treeFromIndex builds a virtual tree from the repository index (the staged
-// state). Diffing HEAD against it yields `git diff --staged`.
 func treeFromIndex(r *git.Repository) (*object.Tree, error) {
 	idx, err := r.Storer.Index()
 	if err != nil {
@@ -440,9 +424,6 @@ func validMode(m filemode.FileMode) bool {
 	return false
 }
 
-// treeFromWorktree builds a virtual tree from the current worktree contents of
-// all tracked files. Diffing HEAD against it yields `git diff` (unstaged
-// changes); untracked files are excluded like git does.
 func treeFromWorktree(r *git.Repository, w *git.Worktree) (*object.Tree, *worktreeSnapshot, error) {
 	st, err := w.Status()
 	if err != nil {
@@ -486,7 +467,6 @@ func readWorktreeFile(w *git.Worktree, path string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-// filterChanges keeps only changes touching path (or files under it).
 func filterChanges(changes object.Changes, path string) object.Changes {
 	if path == "" {
 		return changes
@@ -501,8 +481,6 @@ func filterChanges(changes object.Changes, path string) object.Changes {
 	return out
 }
 
-// renderDiffFiltered renders the given changes between two trees, reading
-// "to" contents from snap for worktree changes and from the storer otherwise.
 func renderDiffFiltered(r *git.Repository, snap *worktreeSnapshot, changes object.Changes) (string, error) {
 	sort.Sort(changes)
 	var b strings.Builder

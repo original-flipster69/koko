@@ -59,10 +59,6 @@ type ExecConfig struct {
 	Profile ExecProfile `toml:"profile"`
 	Allow   []string    `toml:"allow"`
 	Deny    []string    `toml:"deny"`
-	// OptIn controls whether the exec_command tool is exposed to the LLM at
-	// all. When false (the default) the tool is not transmitted as available
-	// and every call is refused, so common workloads should use the dedicated
-	// http_request / git tools instead.
 	OptIn bool `toml:"opt_in"`
 }
 
@@ -437,8 +433,6 @@ func (g *GitConfig) Validate() error {
 	return nil
 }
 
-// validBranchPattern accepts a plain branch name or a simple glob suffix
-// (e.g. "release/*").
 func validBranchPattern(b string) bool {
 	if b == "" {
 		return false

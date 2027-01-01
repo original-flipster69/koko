@@ -20,7 +20,6 @@ func testGitConfig() config.GitConfig {
 	}
 }
 
-// initRepo creates a real git repo in a temp dir with one commit on main.
 func initRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

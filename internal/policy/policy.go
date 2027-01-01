@@ -66,9 +66,6 @@ func NewCmdPolicy(allowlist, deny []string) (*CmdPolicy, error) {
 	}, nil
 }
 
-// compilePattern compiles a deny entry. Entries without regex metacharacters
-// are treated as literal command names and anchored to word boundaries, so
-// denying "rg" matches the rg command but not "large" or "argparse".
 const regexMeta = `\^$.|?*+()[]{}'"`
 
 func compilePattern(p string) (*regexp.Regexp, error) {
@@ -97,8 +94,6 @@ func (p *CmdPolicy) Check(cmd string) error {
 	return nil
 }
 
-// firstToken extracts the command name: leading VAR=value assignments are
-// skipped and an absolute path is reduced to its base name.
 func firstToken(cmd string) string {
 	trim := strings.TrimSpace(cmd)
 	for {

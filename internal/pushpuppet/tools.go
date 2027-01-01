@@ -14,8 +14,6 @@ type tool struct {
 	ReadOnly    bool
 	AutoVerify  bool
 	Quiet       bool
-	// Gated, when set, decides whether the tool is transmitted to the LLM at
-	// all (e.g. exec_command is opt-in, http/git can be disabled).
 	Gated       func(*PushPuppet) bool
 	Handler     func(*PushPuppet, context.Context, provider.ToolCall) string
 }
