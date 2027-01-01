@@ -1,4 +1,4 @@
-package pushpuppet
+package http
 
 import (
 	"context"

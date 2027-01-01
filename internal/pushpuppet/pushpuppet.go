@@ -21,6 +21,8 @@ import (
 	"github.com/original-flipster69/koko/internal/policy"
 	"github.com/original-flipster69/koko/internal/privacy"
 	"github.com/original-flipster69/koko/internal/provider"
+	"github.com/original-flipster69/koko/internal/pushpuppet/internal/git"
+	"github.com/original-flipster69/koko/internal/pushpuppet/internal/http"
 	"github.com/original-flipster69/koko/internal/sandbox"
 	"github.com/original-flipster69/koko/internal/ui"
 )
@@ -50,8 +52,8 @@ type PushPuppet struct {
 	execMemoryMB     int
 	execMaxFileMB    int
 	execOptIn        bool
-	httpTool         *HTTP
-	gitTool          *Git
+	httpTool         *http.HTTP
+	gitTool          *git.Git
 	suppressSpinner  bool
 
 	mu              sync.Mutex
@@ -200,10 +202,10 @@ func (p *PushPuppet) SetExecOptIn(on bool) {
 func (p *PushPuppet) SetTools(tc config.ToolsConfig) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.httpTool = NewHTTP(tc.Http, func(host string) bool {
+	p.httpTool = http.NewHTTP(tc.Http, func(host string) bool {
 		return p.confirm != nil && p.confirm(fmt.Sprintf("allow http request to new host %q", host))
 	})
-	p.gitTool = NewGit(p.sandbox.Root(), tc.Git)
+	p.gitTool = git.NewGit(p.sandbox.Root(), tc.Git)
 	p.tools = p.buildTools()
 }
 

@@ -1,4 +1,4 @@
-package pushpuppet
+package git
 
 import (
 	"context"
