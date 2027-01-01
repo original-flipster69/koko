@@ -128,7 +128,7 @@ func TestGitPerOpGating(t *testing.T) {
 	}
 }
 
-func TestGitOpRefusedWhenDisabled(t *testing.T) {
+func TestGitStatusRefusedWhenDisabled(t *testing.T) {
 	gcfg := config.ToolsConfig{Git: config.GitConfig{Enabled: false}}
 	pp := newGatedPuppet(t, Options{Tools: gcfg})
 	res := pp.gitStatus(context.Background(), provider.ToolCall{Name: "git_status", Args: map[string]string{}})

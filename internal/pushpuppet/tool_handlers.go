@@ -17,7 +17,6 @@ import (
 	"github.com/original-flipster69/koko/internal/diff"
 	"github.com/original-flipster69/koko/internal/privacy"
 	"github.com/original-flipster69/koko/internal/provider"
-	"github.com/original-flipster69/koko/internal/pushpuppet/internal/git"
 	"github.com/original-flipster69/koko/internal/sandbox"
 	"github.com/original-flipster69/koko/internal/ui"
 )
@@ -321,17 +320,17 @@ func (p *PushPuppet) httpRequest(ctx context.Context, tc provider.ToolCall) stri
 	return out
 }
 
-func (p *PushPuppet) runGit(ctx context.Context, tc provider.ToolCall, op string, confirmAction string) string {
+func (p *PushPuppet) gitGate(confirmAction string) (string, bool) {
 	if p.gitTool == nil || !p.gitTool.Enabled() {
-		return "error: git tools are disabled (tools.git.enabled = false)"
+		return "error: git tools are disabled (tools.git.enabled = false)", false
 	}
 	if p.confirm != nil && !p.confirm(confirmAction) {
-		return "git operation denied by user"
+		return "git operation denied by user", false
 	}
-	out, err := p.gitTool.Run(ctx, op, tc.Args)
-	if err != nil {
-		return fmt.Sprintf("error: %v", err)
-	}
+	return "", true
+}
+
+func truncateGit(out string) string {
 	if len(out) > execMaxCapture {
 		out = out[:execMaxCapture] + "\n...(output truncated)"
 	}
@@ -339,39 +338,102 @@ func (p *PushPuppet) runGit(ctx context.Context, tc provider.ToolCall, op string
 }
 
 func (p *PushPuppet) gitStatus(ctx context.Context, tc provider.ToolCall) string {
-	return p.runGit(ctx, tc, git.GitOpStatus, "git status")
+	if msg, ok := p.gitGate("git status"); !ok {
+		return msg
+	}
+	out, err := p.gitTool.Status()
+	if err != nil {
+		return fmt.Sprintf("error: %v", err)
+	}
+	return truncateGit(out)
 }
 
 func (p *PushPuppet) gitAdd(ctx context.Context, tc provider.ToolCall) string {
-	return p.runGit(ctx, tc, git.GitOpAdd, fmt.Sprintf("git add %s", tc.Args["path"]))
+	if msg, ok := p.gitGate(fmt.Sprintf("git add %s", tc.Args["path"])); !ok {
+		return msg
+	}
+	out, err := p.gitTool.Add(tc.Args["path"])
+	if err != nil {
+		return fmt.Sprintf("error: %v", err)
+	}
+	return truncateGit(out)
 }
 
 func (p *PushPuppet) gitCommit(ctx context.Context, tc provider.ToolCall) string {
-	return p.runGit(ctx, tc, git.GitOpCommit, fmt.Sprintf("git commit -m %q", tc.Args["message"]))
+	if msg, ok := p.gitGate(fmt.Sprintf("git commit -m %q", tc.Args["message"])); !ok {
+		return msg
+	}
+	out, err := p.gitTool.Commit(tc.Args["message"])
+	if err != nil {
+		return fmt.Sprintf("error: %v", err)
+	}
+	return truncateGit(out)
 }
 
 func (p *PushPuppet) gitPush(ctx context.Context, tc provider.ToolCall) string {
-	return p.runGit(ctx, tc, git.GitOpPush, fmt.Sprintf("git push %s %s", tc.Args["remote"], tc.Args["branch"]))
+	if msg, ok := p.gitGate(fmt.Sprintf("git push %s %s", tc.Args["remote"], tc.Args["branch"])); !ok {
+		return msg
+	}
+	out, err := p.gitTool.Push(ctx, tc.Args["remote"], tc.Args["branch"])
+	if err != nil {
+		return fmt.Sprintf("error: %v", err)
+	}
+	return truncateGit(out)
 }
 
 func (p *PushPuppet) gitPull(ctx context.Context, tc provider.ToolCall) string {
-	return p.runGit(ctx, tc, git.GitOpPull, fmt.Sprintf("git pull %s", tc.Args["remote"]))
+	if msg, ok := p.gitGate(fmt.Sprintf("git pull %s", tc.Args["remote"])); !ok {
+		return msg
+	}
+	out, err := p.gitTool.Pull(ctx, tc.Args["remote"])
+	if err != nil {
+		return fmt.Sprintf("error: %v", err)
+	}
+	return truncateGit(out)
 }
 
 func (p *PushPuppet) gitDiff(ctx context.Context, tc provider.ToolCall) string {
-	return p.runGit(ctx, tc, git.GitOpDiff, "git diff")
+	if msg, ok := p.gitGate("git diff"); !ok {
+		return msg
+	}
+	out, err := p.gitTool.Diff(ctx, tc.Args["path"], tc.Args["staged"] == "true")
+	if err != nil {
+		return fmt.Sprintf("error: %v", err)
+	}
+	return truncateGit(out)
 }
 
 func (p *PushPuppet) gitLog(ctx context.Context, tc provider.ToolCall) string {
-	return p.runGit(ctx, tc, git.GitOpLog, "git log")
+	if msg, ok := p.gitGate("git log"); !ok {
+		return msg
+	}
+	out, err := p.gitTool.Log(tc.Args["limit"])
+	if err != nil {
+		return fmt.Sprintf("error: %v", err)
+	}
+	return truncateGit(out)
 }
 
 func (p *PushPuppet) gitBranch(ctx context.Context, tc provider.ToolCall) string {
-	return p.runGit(ctx, tc, git.GitOpBranch, fmt.Sprintf("git branch %s %s", tc.Args["action"], tc.Args["name"]))
+	if msg, ok := p.gitGate(fmt.Sprintf("git branch %s %s", tc.Args["action"], tc.Args["name"])); !ok {
+		return msg
+	}
+	out, err := p.gitTool.Branch(tc.Args["action"], tc.Args["name"])
+	if err != nil {
+		return fmt.Sprintf("error: %v", err)
+	}
+	return truncateGit(out)
 }
 
 func (p *PushPuppet) gitConfig(ctx context.Context, tc provider.ToolCall) string {
-	return p.runGit(ctx, tc, git.GitOpConfig, fmt.Sprintf("git config %s %s", tc.Args["key"], tc.Args["value"]))
+	if msg, ok := p.gitGate(fmt.Sprintf("git config %s %s", tc.Args["key"], tc.Args["value"])); !ok {
+		return msg
+	}
+	out, err := p.gitTool.EditConfig(tc.Args["key"], tc.Args["value"])
+	if err != nil {
+		return fmt.Sprintf("error: %v", err)
+	}
+	return truncateGit(out)
 }
 
 func (p *PushPuppet) exitPlanMode(ctx context.Context, tc provider.ToolCall) string {

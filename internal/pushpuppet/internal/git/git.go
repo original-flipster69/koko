@@ -22,16 +22,6 @@ import (
 )
 
 const (
-	GitOpStatus = "status"
-	GitOpAdd    = "add"
-	GitOpCommit = "commit"
-	GitOpPush   = "push"
-	GitOpPull   = "pull"
-	GitOpDiff   = "diff"
-	GitOpLog    = "log"
-	GitOpBranch = "branch"
-	GitOpConfig = "config"
-
 	gitMaxLogEntries    = 100
 	gitMaxDiffBytes     = 256 * 1024
 	gitMaxStatusEntries = 500
@@ -55,43 +45,94 @@ func NewGit(root string, cfg config.GitConfig) *Git {
 
 func (g *Git) Enabled() bool { return g.cfg.Enabled }
 
-func (g *Git) AllowedPush() bool        { return g.cfg.AllowedPush }
-func (g *Git) AllowedPull() bool        { return g.cfg.AllowedPull }
-func (g *Git) AllowedDiff() bool        { return g.cfg.AllowedDiff }
-func (g *Git) AllowedLog() bool         { return g.cfg.AllowedLog }
+func (g *Git) AllowedPush() bool       { return g.cfg.AllowedPush }
+func (g *Git) AllowedPull() bool       { return g.cfg.AllowedPull }
+func (g *Git) AllowedDiff() bool       { return g.cfg.AllowedDiff }
+func (g *Git) AllowedLog() bool        { return g.cfg.AllowedLog }
 func (g *Git) AllowedBranch() bool     { return g.cfg.AllowedNewBranch || g.cfg.AllowedSwitchBranch }
-func (g *Git) AllowedEditConfig() bool  { return g.cfg.AllowedEditConfig }
+func (g *Git) AllowedEditConfig() bool { return g.cfg.AllowedEditConfig }
 
-func (g *Git) Run(ctx context.Context, op string, args map[string]string) (string, error) {
+func (g *Git) openRepo() (*git.Repository, error) {
 	if !g.cfg.Enabled {
-		return "", fmt.Errorf("git tool is disabled (tools.git.enabled = false)")
+		return nil, fmt.Errorf("git tool is disabled (tools.git.enabled = false)")
 	}
 	r, err := g.open()
 	if err != nil {
-		return "", fmt.Errorf("opening repository at %s: %w", g.root, err)
+		return nil, fmt.Errorf("opening repository at %s: %w", g.root, err)
 	}
-	switch op {
-	case GitOpStatus:
-		return g.status(r)
-	case GitOpAdd:
-		return g.add(r, args["path"])
-	case GitOpCommit:
-		return g.commit(r, args["message"])
-	case GitOpPush:
-		return g.push(ctx, r, args["remote"], args["branch"])
-	case GitOpPull:
-		return g.pull(ctx, r, args["remote"])
-	case GitOpDiff:
-		return g.diff(ctx, r, args["path"], args["staged"] == "true")
-	case GitOpLog:
-		return g.log(r, args["limit"])
-	case GitOpBranch:
-		return g.branch(r, args)
-	case GitOpConfig:
-		return g.editConfig(r, args["key"], args["value"])
-	default:
-		return "", fmt.Errorf("unknown git operation %q (supported: status, add, commit, push, pull, diff, log, branch, config)", op)
+	return r, nil
+}
+
+func (g *Git) Status() (string, error) {
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
 	}
+	return g.status(r)
+}
+
+func (g *Git) Add(path string) (string, error) {
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
+	}
+	return g.add(r, path)
+}
+
+func (g *Git) Commit(message string) (string, error) {
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
+	}
+	return g.commit(r, message)
+}
+
+func (g *Git) Push(ctx context.Context, remote, branch string) (string, error) {
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
+	}
+	return g.push(ctx, r, remote, branch)
+}
+
+func (g *Git) Pull(ctx context.Context, remote string) (string, error) {
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
+	}
+	return g.pull(ctx, r, remote)
+}
+
+func (g *Git) Diff(ctx context.Context, path string, staged bool) (string, error) {
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
+	}
+	return g.diff(ctx, r, path, staged)
+}
+
+func (g *Git) Log(limit string) (string, error) {
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
+	}
+	return g.log(r, limit)
+}
+
+func (g *Git) Branch(action, name string) (string, error) {
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
+	}
+	return g.branch(r, map[string]string{"action": action, "name": name})
+}
+
+func (g *Git) EditConfig(key, value string) (string, error) {
+	r, err := g.openRepo()
+	if err != nil {
+		return "", err
+	}
+	return g.editConfig(r, key, value)
 }
 
 func (g *Git) status(r *git.Repository) (string, error) {
