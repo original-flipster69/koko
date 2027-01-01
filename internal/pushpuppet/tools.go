@@ -135,7 +135,7 @@ var tools = []tool{
 	},
 	{
 		Name:        "exec_command",
-		Description: "Execute a shell command and return its output. Runs in the sandbox root directory with a stripped environment. Requires user approval. Only available when sandbox.exec.opt_in = true.",
+		Description: "Execute a shell command and return its output. Runs in the sandbox root directory with a stripped environment. Requires user approval.",
 		Verb:        "⚡ running",
 		Quiet:       true,
 		Gated:       func(p *PushPuppet) bool { return p.execOptIn },
@@ -150,7 +150,7 @@ var tools = []tool{
 	},
 	{
 		Name:        "http_request",
-		Description: "Perform an HTTPS request (GET, POST, PUT, PATCH, DELETE, HEAD) to an external host and return status, headers, and a bounded body. Hosts must pass the tools.http allow/deny policy; IP addresses and local hosts are never contacted; new hosts require user approval. Disabled entirely when tools.http.enabled = false.",
+		Description: "Perform an HTTPS request (GET, POST, PUT, PATCH, DELETE, HEAD) to an external host and return status, headers, and a bounded body. Hosts must pass the tools.http allow/deny policy; IP addresses and local hosts are never contacted; new hosts require user approval.",
 		Verb:        "⌁ requesting",
 		Gated:       func(p *PushPuppet) bool { return p.httpTool != nil && p.httpTool.Enabled() },
 		Handler:     (*PushPuppet).httpRequest,
@@ -207,7 +207,7 @@ var tools = []tool{
 	},
 	{
 		Name:        "git_push",
-		Description: "Push a branch to a remote (default \"origin\"). Only available when tools.git.allowed_push = true. Branches in tools.git.branch.deny (default main/master) are always blocked.",
+		Description: "Push a branch to a remote (default \"origin\"). Branches in tools.git.branch.deny (default main/master) are always blocked.",
 		Verb:        "⑂ pushing",
 		Gated:       func(p *PushPuppet) bool { return p.gitTool != nil && p.gitTool.Enabled() && p.gitTool.AllowedPush() },
 		Handler:     (*PushPuppet).gitPush,
@@ -221,7 +221,7 @@ var tools = []tool{
 	},
 	{
 		Name:        "git_pull",
-		Description: "Pull (fast-forward) from a remote (default \"origin\"). Only available when tools.git.allowed_pull = true. Diverged histories are never auto-merged.",
+		Description: "Pull (fast-forward) from a remote (default \"origin\"). Diverged histories are never auto-merged.",
 		Verb:        "⑂ pulling",
 		Gated:       func(p *PushPuppet) bool { return p.gitTool != nil && p.gitTool.Enabled() && p.gitTool.AllowedPull() },
 		Handler:     (*PushPuppet).gitPull,
@@ -234,7 +234,7 @@ var tools = []tool{
 	},
 	{
 		Name:        "git_diff",
-		Description: "Show a unified diff of the sandbox repo (working tree vs HEAD, or staged with staged=true), optionally limited to one path. Only available when tools.git.allowed_diff = true.",
+		Description: "Show a unified diff of the sandbox repo (working tree vs HEAD, or staged with staged=true), optionally limited to one path.",
 		Verb:        "⑂ diffing",
 		ReadOnly:    true,
 		Quiet:       true,
@@ -250,7 +250,7 @@ var tools = []tool{
 	},
 	{
 		Name:        "git_log",
-		Description: "Show recent commit log of the sandbox repo. Only available when tools.git.allowed_log = true.",
+		Description: "Show recent commit log of the sandbox repo.",
 		Verb:        "⑂ logging",
 		ReadOnly:    true,
 		Quiet:       true,
@@ -265,7 +265,7 @@ var tools = []tool{
 	},
 	{
 		Name:        "git_branch",
-		Description: "Create or switch branches in the sandbox repo. Only available when tools.git.allowed_new_branch and/or tools.git.allowed_switch_branch permit the action.",
+		Description: "Create or switch branches in the sandbox repo.",
 		Verb:        "⑂ branch",
 		Gated:       func(p *PushPuppet) bool { return p.gitTool != nil && p.gitTool.Enabled() && p.gitTool.AllowedBranch() },
 		Handler:     (*PushPuppet).gitBranch,
@@ -280,7 +280,7 @@ var tools = []tool{
 	},
 	{
 		Name:        "git_config",
-		Description: "Set local git config user.name or user.email in the sandbox repo. Only available when tools.git.allowed_edit_config = true.",
+		Description: "Set local git config user.name or user.email in the sandbox repo.",
 		Verb:        "⑂ config",
 		Gated:       func(p *PushPuppet) bool { return p.gitTool != nil && p.gitTool.Enabled() && p.gitTool.AllowedEditConfig() },
 		Handler:     (*PushPuppet).gitConfig,
