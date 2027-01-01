@@ -47,7 +47,7 @@ If koko is launched by a user with root privileges (effective UID 0), it prints 
 
 Shell commands run through `exec_command` are gated by a regex-based policy:
 
-- **Opt-in only** — `exec_command` is **not exposed to the LLM by default**. Set `sandbox.exec.opt_in = true` to transmit the tool at all; without it, every call is refused and the tool doesn't appear in the model's tool list. Common workloads should use the dedicated `http_request` and `git` tools instead (see below), which are pre-hardened by definition.
+- **Opt-in only** — `exec_command` is **not exposed to the LLM by default**. Set `sandbox.exec.opt_in = true` to transmit the tool at all; without it, every call is refused and the tool doesn't appear in the model's tool list. Common workloads should use the dedicated `http_request` and `git_*` tools instead (see below), which are pre-hardened by definition.
 - **Stripped environment** — commands run in a subprocess whose environment is replaced with a minimal hardened set (`PATH`, `HOME=/tmp`, locale, `TMPDIR`, `TERM=dumb`); no API keys or other inherited variables are visible to the command.
 - **Default deny list** covers privilege escalation (`sudo`, `su`), remote network (`ssh`, `scp`, `nc`, `telnet`), shell evaluation (`eval`, `source`, backticks, `$(…)`), pipe-to-shell (`curl|sh`, `wget|sh`), and other classic footguns.
 - **Optional allowlist** — when set, the first token of every command (the command name: `VAR=value` prefixes are skipped and absolute paths are reduced to their base name) must appear in the list. Deny patterns take precedence.
@@ -87,7 +87,11 @@ The push puppet's tools, all mediated through the sandbox:
 
 | Tool | Description |
 |------|-------------|
-| `git` | `status`/`add`/`commit` always available; `push`, `pull`, `diff`, `log`, branch create/switch, and local config edits are individually gated (`tools.git.allowed_*`). Pushes to `tools.git.branch.deny` branches (default `main`, `master`) are always blocked. Custom commit identity via `tools.git.user_name` / `user_email`. |
+| `git_status` / `git_add` / `git_commit` | Always available when `tools.git.enabled = true` |
+| `git_push` / `git_pull` / `git_diff` / `git_log` | Only transmitted to the LLM when the matching `tools.git.allowed_*` flag is true |
+| `git_branch` / `git_config` | Gated by `tools.git.allowed_new_branch`/`allowed_switch_branch` and `allowed_edit_config` |
+
+Pushes to `tools.git.branch.deny` branches (default `main`, `master`) are always blocked. Custom commit identity via `tools.git.user_name` / `user_email`. |
 
 **Planning**
 

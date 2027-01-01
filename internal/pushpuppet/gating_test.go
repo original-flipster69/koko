@@ -86,28 +86,54 @@ func TestHTTPToolGating(t *testing.T) {
 func TestGitToolGating(t *testing.T) {
 	gcfg := config.ToolsConfig{Git: config.GitConfig{Enabled: true, Branch: config.GitBranchConfig{Deny: []string{"main"}}}}
 	pp := newGatedPuppet(t, Options{Tools: gcfg})
-	if !hasTool(pp, "git") {
-		t.Error("git should be listed when tools.git.enabled = true")
+	for _, name := range []string{"git_status", "git_add", "git_commit"} {
+		if !hasTool(pp, name) {
+			t.Errorf("%s should be listed when tools.git.enabled = true", name)
+		}
+	}
+	for _, name := range []string{"git_push", "git_pull", "git_diff", "git_log", "git_branch", "git_config"} {
+		if hasTool(pp, name) {
+			t.Errorf("%s must NOT be listed when its allowed_* flag is false", name)
+		}
 	}
 
 	gcfg.Git.Enabled = false
 	pp2 := newGatedPuppet(t, Options{Tools: gcfg})
-	if hasTool(pp2, "git") {
-		t.Error("git must NOT be listed when tools.git.enabled = false")
+	if hasTool(pp2, "git_status") {
+		t.Error("git tools must NOT be listed when tools.git.enabled = false")
 	}
 
 	pp3 := newGatedPuppet(t, Options{})
-	if hasTool(pp3, "git") {
-		t.Error("git must NOT be listed when tools.git.enabled is false (zero value)")
+	if hasTool(pp3, "git_status") {
+		t.Error("git tools must NOT be listed when tools.git.enabled is false (zero value)")
+	}
+}
+
+func TestGitPerOpGating(t *testing.T) {
+	gcfg := config.ToolsConfig{Git: config.GitConfig{
+		Enabled:           true,
+		AllowedPush:       true,
+		AllowedLog:        true,
+		AllowedNewBranch:  true,
+		AllowedEditConfig: true,
+	}}
+	pp := newGatedPuppet(t, Options{Tools: gcfg})
+	for _, name := range []string{"git_push", "git_log", "git_branch", "git_config"} {
+		if !hasTool(pp, name) {
+			t.Errorf("%s should be listed when its allowed_* flag is true", name)
+		}
+	}
+	if hasTool(pp, "git_pull") || hasTool(pp, "git_diff") {
+		t.Error("git_pull/git_diff must stay hidden while allowed_pull/allowed_diff are false")
 	}
 }
 
 func TestGitOpRefusedWhenDisabled(t *testing.T) {
 	gcfg := config.ToolsConfig{Git: config.GitConfig{Enabled: false}}
 	pp := newGatedPuppet(t, Options{Tools: gcfg})
-	res := pp.gitOp(context.Background(), provider.ToolCall{Name: "git", Args: map[string]string{"op": "status"}})
+	res := pp.gitStatus(context.Background(), provider.ToolCall{Name: "git_status", Args: map[string]string{}})
 	if !strings.HasPrefix(res, "error:") || !strings.Contains(res, "disabled") {
-		t.Errorf("gitOp when disabled must refuse, got: %s", res)
+		t.Errorf("gitStatus when disabled must refuse, got: %s", res)
 	}
 }
 
@@ -122,14 +148,14 @@ func TestHTTPRequestRefusedWhenDisabled(t *testing.T) {
 
 func TestSetToolsRebuildsToolList(t *testing.T) {
 	pp := newGatedPuppet(t, Options{})
-	if hasTool(pp, "http_request") || hasTool(pp, "git") {
+	if hasTool(pp, "http_request") || hasTool(pp, "git_status") {
 		t.Fatal("precondition: tools disabled by default in zero Options")
 	}
 	pp.SetTools(config.ToolsConfig{
 		Http: config.HttpConfig{Enabled: true, MaxBodyBytes: 1024, TimeoutSecs: 5},
 		Git:  config.GitConfig{Enabled: true},
 	})
-	if !hasTool(pp, "http_request") || !hasTool(pp, "git") {
-		t.Error("SetTools should expose http_request and git after enabling them")
+	if !hasTool(pp, "http_request") || !hasTool(pp, "git_status") {
+		t.Error("SetTools should expose http_request and git tools after enabling them")
 	}
 }

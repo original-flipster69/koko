@@ -17,6 +17,7 @@ import (
 	"github.com/original-flipster69/koko/internal/diff"
 	"github.com/original-flipster69/koko/internal/privacy"
 	"github.com/original-flipster69/koko/internal/provider"
+	"github.com/original-flipster69/koko/internal/pushpuppet/internal/git"
 	"github.com/original-flipster69/koko/internal/sandbox"
 	"github.com/original-flipster69/koko/internal/ui"
 )
@@ -320,15 +321,11 @@ func (p *PushPuppet) httpRequest(ctx context.Context, tc provider.ToolCall) stri
 	return out
 }
 
-func (p *PushPuppet) gitOp(ctx context.Context, tc provider.ToolCall) string {
+func (p *PushPuppet) runGit(ctx context.Context, tc provider.ToolCall, op string, confirmAction string) string {
 	if p.gitTool == nil || !p.gitTool.Enabled() {
-		return "error: git tool is disabled (tools.git.enabled = false)"
+		return "error: git tools are disabled (tools.git.enabled = false)"
 	}
-	if err := p.requireArgs(tc, "op"); err != nil {
-		return fmt.Sprintf("error: %v", err)
-	}
-	op := strings.ToLower(strings.TrimSpace(tc.Args["op"]))
-	if p.confirm != nil && !p.confirm(fmt.Sprintf("git %s", op)) {
+	if p.confirm != nil && !p.confirm(confirmAction) {
 		return "git operation denied by user"
 	}
 	out, err := p.gitTool.Run(ctx, op, tc.Args)
@@ -339,6 +336,42 @@ func (p *PushPuppet) gitOp(ctx context.Context, tc provider.ToolCall) string {
 		out = out[:execMaxCapture] + "\n...(output truncated)"
 	}
 	return out
+}
+
+func (p *PushPuppet) gitStatus(ctx context.Context, tc provider.ToolCall) string {
+	return p.runGit(ctx, tc, git.GitOpStatus, "git status")
+}
+
+func (p *PushPuppet) gitAdd(ctx context.Context, tc provider.ToolCall) string {
+	return p.runGit(ctx, tc, git.GitOpAdd, fmt.Sprintf("git add %s", tc.Args["path"]))
+}
+
+func (p *PushPuppet) gitCommit(ctx context.Context, tc provider.ToolCall) string {
+	return p.runGit(ctx, tc, git.GitOpCommit, fmt.Sprintf("git commit -m %q", tc.Args["message"]))
+}
+
+func (p *PushPuppet) gitPush(ctx context.Context, tc provider.ToolCall) string {
+	return p.runGit(ctx, tc, git.GitOpPush, fmt.Sprintf("git push %s %s", tc.Args["remote"], tc.Args["branch"]))
+}
+
+func (p *PushPuppet) gitPull(ctx context.Context, tc provider.ToolCall) string {
+	return p.runGit(ctx, tc, git.GitOpPull, fmt.Sprintf("git pull %s", tc.Args["remote"]))
+}
+
+func (p *PushPuppet) gitDiff(ctx context.Context, tc provider.ToolCall) string {
+	return p.runGit(ctx, tc, git.GitOpDiff, "git diff")
+}
+
+func (p *PushPuppet) gitLog(ctx context.Context, tc provider.ToolCall) string {
+	return p.runGit(ctx, tc, git.GitOpLog, "git log")
+}
+
+func (p *PushPuppet) gitBranch(ctx context.Context, tc provider.ToolCall) string {
+	return p.runGit(ctx, tc, git.GitOpBranch, fmt.Sprintf("git branch %s %s", tc.Args["action"], tc.Args["name"]))
+}
+
+func (p *PushPuppet) gitConfig(ctx context.Context, tc provider.ToolCall) string {
+	return p.runGit(ctx, tc, git.GitOpConfig, fmt.Sprintf("git config %s %s", tc.Args["key"], tc.Args["value"]))
 }
 
 func (p *PushPuppet) exitPlanMode(ctx context.Context, tc provider.ToolCall) string {

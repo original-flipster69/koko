@@ -55,6 +55,13 @@ func NewGit(root string, cfg config.GitConfig) *Git {
 
 func (g *Git) Enabled() bool { return g.cfg.Enabled }
 
+func (g *Git) AllowedPush() bool        { return g.cfg.AllowedPush }
+func (g *Git) AllowedPull() bool        { return g.cfg.AllowedPull }
+func (g *Git) AllowedDiff() bool        { return g.cfg.AllowedDiff }
+func (g *Git) AllowedLog() bool         { return g.cfg.AllowedLog }
+func (g *Git) AllowedBranch() bool     { return g.cfg.AllowedNewBranch || g.cfg.AllowedSwitchBranch }
+func (g *Git) AllowedEditConfig() bool  { return g.cfg.AllowedEditConfig }
+
 func (g *Git) Run(ctx context.Context, op string, args map[string]string) (string, error) {
 	if !g.cfg.Enabled {
 		return "", fmt.Errorf("git tool is disabled (tools.git.enabled = false)")
