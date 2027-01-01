@@ -16,17 +16,11 @@ func TestToolsDefaults(t *testing.T) {
 	if !cfg.Tools.Git.Enabled {
 		t.Error("tools.git.enabled should default to true")
 	}
-	if !cfg.Sandbox.Exec.OptIn {
-		t.Log("exec opt-in defaults to false (expected)")
+	if cfg.Sandbox.Exec.OptIn {
+		t.Error("sandbox.exec.opt_in must default to false")
 	}
 	if got := cfg.Tools.Git.Branch.Deny; len(got) == 0 || got[0] != "main" {
 		t.Errorf("tools.git.branch.deny should default to [main ...], got %v", got)
-	}
-}
-
-func TestExecOptInDefaultFalse(t *testing.T) {
-	if defaultConf().Sandbox.Exec.OptIn {
-		t.Error("sandbox.exec.opt_in must default to false")
 	}
 }
 
