@@ -151,7 +151,7 @@ var tools = []tool{
 	{
 		Name:        "http_request",
 		Description: "Perform an HTTPS request (GET, POST, PUT, PATCH, DELETE, HEAD) to an external host and return status, headers, and a bounded body. Hosts must pass the tools.http allow/deny policy; IP addresses and local hosts are never contacted; new hosts require user approval. Disabled entirely when tools.http.enabled = false.",
-		Verb:        "🌐 requesting",
+		Verb:        "⌁ requesting",
 		Gated:       func(p *PushPuppet) bool { return p.httpTool != nil && p.httpTool.Enabled() },
 		Handler:     (*PushPuppet).httpRequest,
 		Params: provider.Schema{
@@ -375,7 +375,7 @@ var toolSymbols = map[string]string{
 	"list_dir":        "≡",
 	"search_files":    "⌕",
 	"exec_command":    "⚡",
-	"http_request":    "🌐",
+	"http_request":    "⌁",
 	"git_status":      "⑂",
 	"git_add":         "⑂",
 	"git_commit":      "⑂",
