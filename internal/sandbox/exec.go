@@ -1,6 +1,9 @@
 package sandbox
 
-import "context"
+import (
+	"context"
+	"os/exec"
+)
 
 type execContext struct {
 	Ctx context.Context
@@ -8,10 +11,16 @@ type execContext struct {
 }
 
 func NewExecContext(ctx context.Context) execContext {
-	return execContext{Ctx: ctx, Env: MinimalEnv()}
+	return execContext{Ctx: ctx, Env: minimalEnv()}
 }
 
-func MinimalEnv() []string {
+func strippedCmd(ctx execContext, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx.Ctx, name, args...)
+	cmd.Env = ctx.Env
+	return cmd
+}
+
+func minimalEnv() []string {
 	return []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
 		"HOME=/tmp",

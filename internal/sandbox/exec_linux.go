@@ -42,9 +42,3 @@ func (s *Sandbox) WrapExec(ctx execContext, shellCmd string) *exec.Cmd {
 	}
 	return strippedCmd(ctx, "bwrap", args...)
 }
-
-func strippedCmd(ctx execContext, name string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx.Ctx, name, args...)
-	cmd.Env = ctx.Env
-	return cmd
-}

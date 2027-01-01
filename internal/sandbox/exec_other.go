@@ -15,7 +15,5 @@ func ExecDescription() string {
 }
 
 func (s *Sandbox) WrapExec(ctx execContext, shellCmd string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx.Ctx, "sh", "-c", shellCmd)
-	cmd.Env = ctx.Env
-	return cmd
+	return strippedCmd(ctx, "sh", "-c", shellCmd)
 }
