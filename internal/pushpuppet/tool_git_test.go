@@ -1,4 +1,4 @@
-package tools
+package pushpuppet
 
 import (
 	"context"
@@ -10,13 +10,13 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing/object"
 
-	kcfg "github.com/original-flipster69/koko/internal/config"
+	"github.com/original-flipster69/koko/internal/config"
 )
 
-func testGitConfig() kcfg.GitConfig {
-	return kcfg.GitConfig{
+func testGitConfig() config.GitConfig {
+	return config.GitConfig{
 		Enabled: true,
-		Branch:  kcfg.GitBranchConfig{Deny: []string{"main", "master"}},
+		Branch:  config.GitBranchConfig{Deny: []string{"main", "master"}},
 	}
 }
 

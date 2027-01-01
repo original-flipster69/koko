@@ -1,4 +1,4 @@
-package tools
+package pushpuppet
 
 import (
 	"context"
@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/config"
+	gitcfg "github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/plumbing/storer"
 
-	kcfg "github.com/original-flipster69/koko/internal/config"
+	"github.com/original-flipster69/koko/internal/config"
 )
 
 const (
@@ -37,13 +37,13 @@ const (
 // git CLI, and enforces per-operation permissions plus default-branch push
 // protection from the config.
 type Git struct {
-	cfg  kcfg.GitConfig
+	cfg  config.GitConfig
 	root string
 	// open is replaceable in tests.
 	open func() (*git.Repository, error)
 }
 
-func NewGit(root string, cfg kcfg.GitConfig) *Git {
+func NewGit(root string, cfg config.GitConfig) *Git {
 	return &Git{
 		cfg:  cfg,
 		root: root,
@@ -193,7 +193,7 @@ func (g *Git) push(ctx context.Context, r *git.Repository, remote, branch string
 	}
 	err := r.PushContext(ctx, &git.PushOptions{
 		RemoteName: remote,
-		RefSpecs:   []config.RefSpec{config.RefSpec(refName.String() + ":" + refName.String())},
+		RefSpecs:   []gitcfg.RefSpec{gitcfg.RefSpec(refName.String() + ":" + refName.String())},
 	})
 	if errors.Is(err, git.NoErrAlreadyUpToDate) {
 		return fmt.Sprintf("push %s: already up to date", refName.Short()), nil
